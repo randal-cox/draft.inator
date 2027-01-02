@@ -1106,7 +1106,11 @@ keep when the page is saved (Randal, 26 Nov 2026, #35):
   citation of its id (a marker or a placeholder); an image by a figure's path. Staged items nothing refers to are
   not saved, and the save says so ("2 unused works not saved").
 - **Staging that fails leaves nothing behind.** If `onRecords` (or an image upload) throws or rejects, the host
-  discards whatever it staged in that call, and the editor changes nothing (since #54).
+  discards whatever it staged in that call, and the editor changes nothing (since #54; for `onRecords`, true in the
+  editor only from the next release). The editor calls `onRecords` before it changes the text, waits for a promise, and
+  on failure shows the error's message, so make it one a writer can read. It may be called again for the same works. A
+  work looked up by its DOI is the exception: the writer's own words already cite it, so the text stays, the editor says
+  the work isn't kept, and it calls `onRecords` again at the next change.
 - Records and media the site already had are never removed by this rule: it applies only to what was staged during
   this edit.
 
@@ -1552,6 +1556,9 @@ problems.
 
 - 0.7.0 (additive, test.inator's #202): `mountEditor`'s `textLabel`, the editable text's
   accessible name (above, "The text pane's name"). Without it, the name is as before.
+- Unreleased (a fix, Randal, 1 Jan 2027): `onRecords` is called before the text changes, and awaited. If it throws or
+  rejects, the article isn't changed (above, "What the host keeps at save"). Before, the text changed first, whatever the
+  host answered. A host whose `onRecords` reads the editor's text now sees it as it was before the import.
 - Unreleased (additive, Randal, 1 Jan 2027): the `{heading}` token in a header or footer (above, "Page"). An earlier
   version shows it as written. `pageNumbers`'s result may carry `heading`, which `slotTexts` reads.
 - Unreleased (additive, Randal, 1 Jan 2027): `orientation:` on a section break (above, "Breaks"). Without it a break is
