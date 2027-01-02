@@ -73,6 +73,7 @@ export function frameSheets(into, share = NOTES_SHARE) {
   for (const sheet of into.querySelectorAll('.di-sheet')) {
     let paper = sheet.parentElement;
     if (!paper.classList.contains('di-noted')) { paper = into.ownerDocument.createElement('div'); paper.className = 'di-noted'; sheet.replaceWith(paper); paper.append(sheet); }
+    paper.classList.toggle('di-noted-turned', sheet.classList.contains('di-sheet-turned'));
     paper.style.setProperty('--di-noted-scale', String(scale));
   }
   return scale;
@@ -84,6 +85,7 @@ export function unframeSheets(into) { for (const paper of into.querySelectorAll(
 export const notedCSS = setup => `
 .di-noted { position: relative; box-sizing: border-box; flex: none; width: ${setup.width}; height: ${setup.height}; background: #fff; color-scheme: light; box-shadow: 0 1px 3px rgba(0,0,0,.25), 0 6px 18px rgba(0,0,0,.08); }
 .di-noted > .di-sheet { position: absolute; left: ${EDGE * 100}%; top: 14px; transform: scale(var(--di-noted-scale)); transform-origin: 0 0; box-shadow: none; outline: 2.5px solid #9a9a9a; }
+.di-noted.di-noted-turned { width: ${setup.height}; height: ${setup.width}; }
 `;
 
 /**

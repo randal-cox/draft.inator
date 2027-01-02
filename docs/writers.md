@@ -603,7 +603,10 @@ For a landscape page, or a paper of any size, click **Page…** too. Choose **Po
 turns as you do. For your own size, choose **Custom** under **Paper size**, and type a width and
 a height with their units, such as `11in` and `13in`, or `28cm`. Each can be from 2 inches (50 mm) to
 10 meters (393 inches), for a poster or a banner. If the width is more than the height, the page is landscape. The whole
-document has one paper and one orientation.
+document has one paper. To turn only some pages, for a wide table or figure, put a section break before them (Insert →
+Break, **Section break**), open **Orientation** in its dialog, and choose **Landscape** (`orientation:landscape`). A
+section that starts on the same page can't turn: under **The section starts**, choose **On a new page**. The next section
+break goes back to the document's own way.
 
 Chrome, Edge, and Firefox take the paper from the page when you print. Safari doesn't, so there:
 
