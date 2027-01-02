@@ -46,8 +46,8 @@ A small release about the printed page (Randal, 1 Jan 2027).
 - [x] Landscape pages, and paper of any size, such as 11 × 13 inches (Randal, 1 Jan 2027). It adds to the data contract.
 - [ ] One large page printed across several sheets, to be joined (tiling; Randal, 1 Jan 2027).
 - [x] Column gap and divider line (Randal, 1 Jan 2027).
-- [ ] The column line's own look: its thickness, style, and color (Randal, 1 Jan 2027).
-- [ ] Column balancing.
+- [x] The column line's own look: its thickness, style, and color (Randal, 1 Jan 2027).
+- [x] Column balancing.
 - [ ] Page orientation per section.
 - [x] The `{heading}` running-head token.
 - [ ] Watermarks (Randal, 1 Jan 2027; for later): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every

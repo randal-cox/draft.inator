@@ -58,6 +58,8 @@ ${shortPageCSS(setup)}
 .di-paper:not(.di-ragged) p.di-split { text-align-last: justify; }
 .di-paper:not(.di-ragged) .di-columns p.di-split { text-align-last: auto; }
 .di-paper .di-columns .di-box.di-flow { break-inside: auto; page-break-inside: auto; }
+/* Measured balanced; columns filled in turn (balance:no) get their height once the page's text is settled (fillColumns). */
+.di-paper .di-columns-fill:not([data-di-fill]) { column-fill: balance; }
 /* Its title stays in one piece; boxesWhole() keeps it with the box's top edge and its first lines. */
 .di-paper .di-columns .di-box-title { break-inside: avoid; }
 .di-paper .di-columns .di-box.di-next-column { break-before: column; margin-top: 0; }
@@ -121,6 +123,23 @@ function boxesWhole(body) {
     const moved = t.left - d.left > d.width / 8 && t.top - d.top < t.height * 3, alone = next && next.top < t.top;
     if (moved || alone) box.classList.add('di-next-column');
   }
+}
+
+// Columns filled in turn (balance:no): as tall as the page has room for, so the first column runs to its foot before the
+// second starts; all in the first column, as tall as its words, so what follows comes straight after. Kept balanced if
+// filling this way would lose words off the side.
+function fillColumns(columns, body) {
+  const box = columns.getBoundingClientRect(), room = Math.floor(body.getBoundingClientRect().bottom - box.top), count = +/\bdi-columns-([2-6])\b/.exec(columns.className)?.[1];
+  if (!count || room < 20) return;
+  const set = h => { columns.dataset.diFill = String(h); columns.style.setProperty('height', `${h}px`); columns.style.setProperty('margin-bottom', h === room ? '0' : ''); };
+  const back = () => { delete columns.dataset.diFill; columns.style.removeProperty('height'); columns.style.removeProperty('margin-bottom'); if (!columns.getAttribute('style')) columns.removeAttribute('style'); };
+  set(room);
+  if (columns.scrollWidth > columns.clientWidth + 1) return back();
+  const range = columns.ownerDocument.createRange();
+  range.selectNodeContents(columns);
+  const rects = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+  if (!rects.length) return back();
+  if (rects.every(r => r.left < box.left + box.width / count)) set(Math.min(room, Math.ceil(Math.max(...rects.map(r => r.bottom)) - box.top)));
 }
 
 /** Whether a box split in columns may break between them (the `di-flow` class; boxes otherwise never break inside). */
@@ -228,6 +247,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     if (carry) carry.remove();
     // Shells left empty at the foot (a list whose first item didn't fit) go.
     for (let n = was; n && n !== page.body && empty(n);) { const up = n.parentElement; n.remove(); n = up; }
+    for (const s of stack) if (s.out.matches('.di-columns-fill') && !empty(s.out) && s.out.isConnected) fillColumns(s.out, page.body);
     page = sheet();
     let parent = page.body;
     for (const s of stack) {
@@ -395,6 +415,8 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     return after(node);
   }
   function after(node) {
+    const last = node.matches('.di-columns-fill') && target().lastElementChild;
+    if (last && last.matches('.di-columns-fill')) fillColumns(last, page.body);
     if (node.matches('.di-break-section')) sec++;
     if (node.matches('.di-break-page, .di-break-start-new-page')) pending = 'page';
     else if (node.matches('.di-break-start-odd')) pending = 'odd';
@@ -414,7 +436,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   for (const { body } of pages) {
     const before = [...body.querySelectorAll('.di-next-column')];
     boxesWhole(body);
-    if (body.scrollHeight <= body.clientHeight + 1) continue;
+    if (body.scrollHeight <= body.clientHeight + 1 && ![...body.querySelectorAll('[data-di-fill]')].some(d => d.scrollWidth > d.clientWidth + 1)) continue;
     for (const b of body.querySelectorAll('.di-next-column')) b.classList.remove('di-next-column');
     for (const b of before) b.classList.add('di-next-column');
   }

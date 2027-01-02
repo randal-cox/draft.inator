@@ -6,6 +6,15 @@
   heading that starts on the page, or else the one before it, so a long article with no section breaks can say where the
   reader is. It counts `##` headings and above (the document's section level). In Document settings, Page, it is the
   **Heading** button. Additive. Tests: `pages.test.js`, `pages.check.cjs`.
+- **The line between columns has its own look, and columns can fill in turn** (Randal, 1 Jan 2027: "we need control over the
+  details of the column border"). In the Break dialog, a line between the columns can have a **Thickness**, a **Style**
+  (solid, dashed, dotted, or double), and a **Color**; in the text, `divider_width:2pt`, `divider_style:dashed`,
+  `divider_color:rose`. Web, Print, paper, and a downloaded page draw it. **Balance the columns**, on as before, can be
+  turned off (`balance:no`): in Print, each column then fills the page before the next one starts. Additive: a break with
+  none of these is read, written, and drawn as before. After Randal tried it: the color can be any plain CSS color, `#73a`
+  and `oklch(…)` included (in a box too), and one typed without its `#` gets it; a mistake turns its box red and says why
+  there, and Save goes to it instead of turning gray; the columns sample opens on your own paper, Letter in the US.
+  Tests: `breaks.test.js`, `columns.check.cjs`, `print-columns.check.cjs`.
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
   page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A
