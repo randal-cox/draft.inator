@@ -10,6 +10,10 @@
   `tiles.test.js`, `print-sheets.check.cjs`.
 - **A paper size or margin typed without its unit takes yours** (Randal, 2 Jan 2027): `11` is 11in in the US, and `28` is
   28cm elsewhere. The box says so as you type, and the unit is always written. Tests: `pages.test.js`, `pages.check.cjs`.
+- **Fixed: an import changed the article even when the site couldn't keep the new works** (Randal, 1 Jan 2027). Import
+  citations and Save without importing now give the site the works first and wait for its answer. If it fails, the article
+  stays as it was, and the writer is told why and can try again. A host's `onRecords` is now called before the text
+  changes. Tests: `importer.test.js`, `import-staging.check.cjs`.
 - **A figure's tag stays as you typed it** (Randal, 2 Jan 2027: "Keep it as typed"). Saving a figure used to tidy the
   spaces around `|` and put quotes around a web address, also in parts nobody had changed. Now only the option you
   change is rewritten. The test that should have caught this never ran; it does now (#188). Tests:

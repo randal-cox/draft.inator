@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { processImportRequest } from '../vendor/citation-inator/citation-import.mjs';
 import { markerKind } from '../vendor/citation-inator/citation-tools.mjs';
-import { planReplacement, siteStyleId, worksToKeep, findHandTyped, isProbablyRight, siteEvidence, citationContext, decisionFor, PLACEHOLDER, planUnresolved } from '../src/editor/importer.js';
+import { planReplacement, siteStyleId, worksToKeep, findHandTyped, isProbablyRight, siteEvidence, citationContext, decisionFor, PLACEHOLDER, planUnresolved, stageRecords } from '../src/editor/importer.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const source = fs.readFileSync(root + 'demo/editor/sample-import.md', 'utf8');
@@ -170,4 +170,17 @@ test('save without importing: citations with no reference become unresolved plac
   assert.equal(markerKind(after.match(/\{cite [^}]*\}/)[0]), 'citation');
   assert.deepEqual(r.records.map(x => [x.id, x.state]), [['pending-okafor-2019', 'unresolved']]);
   assert.equal(findHandTyped(after, processImportRequest).count, 1, 'only Bell is still typed by hand');
+});
+
+test('the site keeps new works before the text changes: waited for, and a failure said in words, with nothing thrown', async () => {
+  const got = [];
+  assert.equal(await stageRecords(undefined, [], null), '');
+  assert.equal(await stageRecords((r, c) => { got.push(r, c); }, [{ id: 'a' }], { records: [] }), '');
+  assert.deepEqual(got, [[{ id: 'a' }], { records: [] }]);
+  let done = false;
+  assert.equal(await stageRecords(() => new Promise(ok => setTimeout(() => { done = true; ok(); }, 5)), [], null), ''); assert.ok(done);
+  const words = 'The site couldn’t keep the new works: the disk is full. Nothing was changed. Try again.';
+  assert.equal(await stageRecords(() => { throw new Error('the disk is full.'); }, [], null), words);
+  assert.equal(await stageRecords(() => Promise.reject('the disk is full'), [], null), words);
+  assert.equal(await stageRecords(() => Promise.reject(), [], null), 'The site couldn’t keep the new works. Nothing was changed. Try again.');
 });
