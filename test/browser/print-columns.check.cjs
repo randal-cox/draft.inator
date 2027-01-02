@@ -21,6 +21,7 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
   // WebKit: what is checked is the print frame, and that every character is where the columns on screen had it.
   const PRINTS = { paragraphs: 'columns:2 | gap:1cm | divider:yes}\n\n' + Array(4).fill(WORDS).join('\n\n'), three: 'columns:3}\n\n' + Array(5).fill(WORDS).join('\n\n'),
     lists: 'columns:2}\n\n' + [1, 2, 3, 4, 5, 6].map(i => `${i}. ${WORDS.slice(0, 400)}`).join('\n'), box: `columns:2}\n\n${WORDS}\n\n{box note | title:"Kept"}\n${WORDS}\n\n${WORDS}\n{box end}\n\n${WORDS}`,
+    look: 'columns:2 | gap:1cm | divider:yes | divider_width:3pt | divider_style:dashed | divider_color:#7a2e1f | balance:no}\n\n' + Array(4).fill(WORDS).join('\n\n'),
     breaks: `columns:2}\n\n${WORDS}\n\n{break column}\n\n## Next\n\n${WORDS}` };
   for (const view of ['web', 'pages']) await check(`Print from ${view}: real columns on as many pages as it takes, nothing cut off, every word where the columns had it`, async () => {
     for (const [name, body] of Object.entries(PRINTS)) {
@@ -38,10 +39,12 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
         const cut = [...sh.querySelectorAll('.di-sheet-body')].filter(b => chars(b).some(c => c[2] > b.getBoundingClientRect().bottom + 1)).length;
         const cells = [...sh.querySelectorAll('.di-colset')].map(d => [...d.children].map(c => c.textContent.trim().length));
         const css = [...sh.querySelectorAll('.di-colset')].filter(d => getComputedStyle(d).columnCount !== 'auto').length;
-        return { pages: sh.querySelectorAll('.di-sheet').length, cut, css, cells, text: sh.textContent.replace(/[\s-]/g, '').length, starts: [...sh.querySelectorAll('ol')].map(o => o.start) };
+        return { pages: sh.querySelectorAll('.di-sheet').length, cut, css, cells, text: sh.textContent.replace(/[\s-]/g, '').length, starts: [...sh.querySelectorAll('ol')].map(o => o.start),
+          line: (c => c && [getComputedStyle(c, '::before').borderLeftWidth, getComputedStyle(c, '::before').borderLeftStyle, getComputedStyle(c, '::before').borderLeftColor])(sh.querySelector('.di-col + .di-col')) };
       });
       assert.equal(r.cut, 0, `${name}: cut off ${JSON.stringify(r)}`); assert.equal(r.css, 0); assert.ok(r.cells[0].every(n => n > 20), `${name}: words in each column ${JSON.stringify(r.cells)}`);
       assert.ok(r.text >= body.split('}').slice(1).join('}').replace(/\{[^}]*\}|[\s#-]|\d\. /g, '').length, `${name}: all the words`);
+      if (name === 'look') assert.deepEqual(r.line, ['4px', 'dashed', 'rgb(122, 46, 31)']);
       if (name === 'lists') assert.ok(r.starts.length > 1 && r.starts.every((s, i) => !i || s >= r.starts[i - 1]) && r.starts.at(-1) > 1, `numbers go on: ${r.starts}`);
     }
     await set(`# Columns\n\n{break section | start:continuous | ${PRINTS.box}\n`, 'pages');

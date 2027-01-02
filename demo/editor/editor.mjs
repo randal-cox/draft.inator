@@ -319,9 +319,10 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   // ?sample=pages: a paper app's choice (as docs.inator would make it): Pages layout first, Web still offered. Its
   // headers and footers start from the site's (DRAFT_DOCUMENT or documentDefaults: here a running title as branding,
   // which the sample's masthead block, a synthetic mark and name, lays out with its icon).
-  // ?sample=columns: the same, for a section in two columns that holds a box too tall for its first column.
+  // ?sample=columns: the same, for a section in two columns that holds a box too tall for its first column. On the
+  // reader's own paper (Letter in the US); ?paper=a5 for another.
   ...(sample === 'columns' && { pageView: { default: 'pages', offer: ['web', 'pages'] },
-    documentDefaults: { page: { size: 'a5', footer: { center: 'Page {page} of {pages}' } } } }),
+    documentDefaults: { page: { ...(new URLSearchParams(location.search).get('paper') && { size: new URLSearchParams(location.search).get('paper') }), footer: { center: 'Page {page} of {pages}' } } } }),
   ...(sample === 'pages' && { pageView: { default: 'pages', offer: ['web', 'pages'] },
     documentDefaults: { page: { size: 'a5', margin: { top: '22mm' }, first_page: 'same', header: { left: 'Example Press', right: '{section}' }, footer: { center: 'Page {page} of {pages}' } } } }),
   meter: new URLSearchParams(location.search).get('meter') !== 'off',
