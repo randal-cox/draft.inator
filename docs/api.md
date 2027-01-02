@@ -876,6 +876,25 @@ comments."), `discardQuestion(summary, { versions })` → `{ question, note, rec
 `planDiscard({ current, opening, versions })` (the steps: a `before-discard` version, the whole text replaced, a `discard` version), and
 `unsavedQuestion(summary, { doneLabel, discard })` → `{ question, note, choices, labels }` (Escape's question).
 
+### markdown-export.js
+
+An article in ordinary Markdown, with a list of what that loses (File → Export → Markdown, plain…; what each tag becomes
+is in [editor.md](editor.md#plain-markdown)). Pure: the same file from the editor, Node, or a Worker.
+
+`cleanMarkdown(text, options)` → `{ markdown, lost, problems }`. `text` is the page, front matter and comments included.
+
+- `lost`: `[{ kind, how, what, count, where? }]`. `how` is `'check'` (a person should look first), `'changed'`,
+  `'left-out'`, or `'kept'`; `what` is the line to show ("2 boxes became ordinary paragraphs"); `where` names tags, fields,
+  or places. `kind` is a steady name (`'box'`, `'citation'`, `'unknown-tag'`, …); more may be added.
+- `problems`: the access passages left out because they have a mistake, `{ line, column, code, message }`.
+- Options, as `renderArticle`'s: `document`, `refNames`, `citations` (`{ compileHTML, cache, citationStyle }`), `components`,
+  `boxes`, `images`, `access`, and `conditions`; also `works`, `citationKeyword` (default `'cite'`), and `linesBefore`
+  (lines the writer doesn't see, taken off the line numbers).
+- It throws an `AccessError` when a mistake leaves it unsure which words a passage holds, and a `CommentLeakError` rather
+  than return a comment.
+
+`markdown-export-dialog.js` has `askMarkdown({ el, root, lost, copy })`, the dialog: `true` for Download, else `false`.
+
 ### file-menu.js
 
 `resolveFileMenu(options)` (what File holds, `revert` included), `EXPORT_FORMATS`, `exportName({ slug, title }, ext)`,

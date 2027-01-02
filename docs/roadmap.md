@@ -74,7 +74,8 @@ Import and export, and other people's changes.
 - [ ] PDF import.
 - [ ] The long-manuscript test: a long private manuscript imported, checked, and written back.
 - [ ] Grouped review decisions for imports.
-- [ ] Clean Markdown export, with a list of what's lost.
+- [x] Clean Markdown export, with a list of what's lost (2 Jan 2027): File → Export → Markdown, plain…
+      ([editor.md](editor.md#plain-markdown)).
 - [ ] DOCX export, the round trip with Google and Word, with a list of what's lost.
 - [ ] EPUB export, with a list of what's lost.
 

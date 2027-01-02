@@ -309,7 +309,7 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   file: {
     new: editor => { if (editor.text === blank || confirm('Start a new, empty article? This one is replaced (the demo keeps nothing).')) { editor.text = blank; editor.focus(); } },
     open: () => openList(),
-    export: ['markdown', 'html', 'pdf'],
+    export: ['markdown', 'plain-markdown', 'html', 'pdf'],
     print: true,
     // The demo only: someone else saving the same page meanwhile, to try the merge view without a host.
     more: [{ label: 'Simulate someone else’s save', items: [
