@@ -5430,7 +5430,17 @@ export function mountEditor(root, options = {}) {
     for (const [id, r] of lookedUp) {
       const inText = cueSuggestions(text, { cite, block }).some(s => s.work === id);
       const cited = findBlocks(text, cite, null).some(b => cite.fromBlock(b.match).items.some(it => it.work === id));
-      if (cited && !inText) { lookedUp.delete(id); addImportedWorks([], [r.record]); o.importer?.onRecords?.([r.record], o.citations?.cache || null); }
+      if (!cited || inText) continue;
+      lookedUp.delete(id); addImportedWorks([], [r.record]);
+      // The writer's own words already cite it, so there is no text to hold back: if the host can't keep it, say so
+      // once, and offer it again at the next change.
+      import('./importer.js').then(m => m.stageRecords(o.importer?.onRecords, [r.record], o.citations?.cache || null)).then(problem => {
+        if (!problem || destroyed) return;
+        lookedUp.set(id, r);
+        if (r.told) return;
+        r.told = true; doneMode(false); doneText.textContent = problem.replace('the new works', `“${r.title || id}”`).replace('Nothing was changed. Try again.', 'It will be tried again when you next change the text.');
+        doneBar.hidden = false; announce(doneText.textContent);
+      });
     }
     const all = cueSuggestions(text, { cite, block, kept: F.kept });
     // Tools → Check cues… counts every suggestion; the bar only this session's news (cueNews), until dismissed.
@@ -5493,14 +5503,21 @@ export function mountEditor(root, options = {}) {
   // citation that keeps the words typed and is finished later (cite.inator 0.5.1). One undoable step, reported with
   // Undo. Any it can't hold (those with an entry in the typed reference list) stay as plain text.
   typedAnyway.addEventListener('click', async () => {
-    const { planUnresolved } = await import('./importer.js');
+    if (typedAnyway.getAttribute('aria-disabled') === 'true') return;   // the site is still keeping the works
+    const { planUnresolved, stageRecords } = await import('./importer.js');
     let r = null;
+    const before = source.value;
     try { r = planUnresolved(source.value, o.importer.process, { siteCache: o.importer.siteCache, ...(o.importer.recordId && { recordId: o.importer.recordId }) }); } catch { r = null; }
     if (r?.plan) {
+      // The site keeps the works first; if it can't, or the text changed meanwhile, nothing changes here.
+      typedAnyway.setAttribute('aria-disabled', 'true');
+      const problem = await stageRecords(o.importer.onRecords, r.records, r.cache) || (source.value === before ? '' : 'The article changed meanwhile, so nothing was converted. Try again.');
+      typedAnyway.removeAttribute('aria-disabled');
+      if (destroyed) return;
+      if (problem) { doneMode(false); doneText.textContent = problem; doneBar.hidden = false; announce(problem); return; }
       source.focus();
       replaceAs('import', r.plan.start, r.plan.end, r.plan.text, [0, 0], { citations: 'unresolved' });
       addImportedWorks(r.records.map(rec => ({ id: rec.id, note: rec.unresolvedText || rec.original || rec.id, title: '' })), r.records);
-      o.importer.onRecords?.(r.records, r.cache);
     }
     const kept = r?.kept || 0, left = r ? r.left : typed.count;
     if (left) { typed.override = true; typed.acceptedLeft = left; }

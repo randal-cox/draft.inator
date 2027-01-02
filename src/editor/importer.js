@@ -58,6 +58,23 @@ export function worksToKeep(preview, decisions) {
   return (preview.cache?.records || []).filter(rec => cited.has(rec.id) && fresh.has(rec.id));
 }
 
+/**
+ * Gives the host the new works to keep, before the text refers to them (docs/data-contract.md, "What the host keeps at
+ * save"). Waits for a promise. Returns '' when they are kept (or the host has no `onRecords`), or what to tell the
+ * writer when it throws or rejects: the caller then changes nothing.
+ * @param {Function|undefined} onRecords
+ * @param {object[]} records
+ * @param {object|null} cache
+ * @returns {Promise<string>}
+ */
+export async function stageRecords(onRecords, records, cache) {
+  try { await onRecords?.(records, cache); return ''; }
+  catch (e) {
+    const why = String(e?.message || e || '').trim().replace(/[.!?]+$/, '');
+    return `The site couldn’t keep the new works${why ? `: ${why}` : ''}. Nothing was changed. Try again.`;
+  }
+}
+
 // A work kept as an unresolved placeholder: a flagged marker with the original wording, completed later.
 export const PLACEHOLDER = '\u0000placeholder';
 /** The decision cite.inator takes for one citation, from the writer's choice for each of its works. */
@@ -514,7 +531,9 @@ export function openImport(editor, options) {
     apply.textContent = todo ? `Decide ${todo} more` : n && k ? `Convert ${n}, leave ${k} as typed` : n ? `Convert ${n} citation${n === 1 ? '' : 's'}` : k ? `Leave ${k} as typed` : 'Apply';
   }
 
-  function applyChosen() {
+  let busy = false;   // while the host keeps the new works
+  async function applyChosen() {
+    if (busy) return;
     error.textContent = '';
     if (editor.getText() !== analyzed) { error.textContent = 'The article changed while this was open. Find citations again.'; return; }
     const r = ready();
@@ -531,6 +550,18 @@ export function openImport(editor, options) {
       if (!p.edits?.length && !leaves.length) { error.textContent = 'Nothing could be converted.'; return; }
     }
     if (!p.edits?.length && !leaves.length) { error.textContent = 'Nothing to change.'; return; }
+    // The works first: the host keeps the new ones the converted citations point to, and the text changes only once it has
+    // (the site's own works, reused, are already there). Meanwhile Cancel still cancels, and nothing else can be chosen.
+    const records = worksToKeep(p, decisions);
+    const said = apply.textContent, held = [...dialog.querySelectorAll('input, select, button')].filter(x => x !== cancel && !x.disabled);
+    busy = true; for (const x of held) x.disabled = true;
+    apply.textContent = 'Saving the new works…';
+    const problem = await stageRecords(options.onRecords, records, p.cache);
+    busy = false; for (const x of held) x.disabled = false;
+    apply.textContent = said;
+    if (!dialog.open) return;
+    if (problem) { error.textContent = problem; apply.focus(); return; }
+    if (editor.getText() !== analyzed) { error.textContent = 'The article changed while this was open. Find citations again.'; return; }
     // Close first: the text behind an open dialog can't take focus, and without focus the edit would bypass the
     // browser's undo history. Then one undoable step: replace the smallest stretch covering every accepted edit, the
     // citations left as typed marked in the same step.
@@ -541,11 +572,8 @@ export function openImport(editor, options) {
     // One undoable step. The caret goes to the start of the change, with nothing selected: a selection would be
     // replaced by the writer's next keystroke.
     editor.replace(plan.start, plan.end, plan.text, [0, 0]);
-    // New works the converted citations point to join the works list, with notes, and go to the site to keep.
-    // The site's own works, reused, are already there.
-    const records = worksToKeep(p, decisions);
+    // The new works join the works list, with notes.
     editor.addWorks(records.map(rec => ({ id: rec.id, note: options.describe?.(rec.id, p.cache) || fallbackNote(rec), title: rec.title || '' })), records);
-    options.onRecords?.(records, p.cache);
     // Left as typed and marked: not citations any more, so they don't count as left (the banner won't find them).
     const marked = leaves.length, left = matches.length - decisions.length - marked, reused = (p.reusedRecordIds || []).length;
     editor.leftAsTyped?.(left);
