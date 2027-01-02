@@ -47,7 +47,7 @@ test('a document becomes a page with its anchors, and links to the other pages',
   for (const f of ['docs/writers.md', 'docs/README.md', 'CHANGELOG.md']) {
     const html = docPage(ROOT, path.join(ROOT, f)), [head, body] = [html.split('<article')[0], html.split('<article')[1]];
     assert.doesNotMatch(head, /\{[{%]/, 'Liquid that doc-page.mjs does not know');
-    assert.match(head, /<title>[^<]+ · Draft\.inator<\/title>/); assert.match(body, /<h2 id="[^"]+">/);
+    assert.match(head, /<title>[^<]+ · draft\.inator<\/title>/); assert.match(body, /<h2 id="[^"]+">/);
     assert.doesNotMatch(body, /href="(?!https?:)[^"]*\.md[#"]/);
   }
 });
