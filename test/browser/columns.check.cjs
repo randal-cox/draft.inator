@@ -119,6 +119,38 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
       assert.deepEqual(r, { one: true, below: true, edge: true, ferries: 44 }, `${n} times`);
     }
   });
+  await check('the line’s look: shown with the line, chosen in menus or as a CSS color, drawn in Web and Pages', async () => {
+    await set(TEXT, 'pages');
+    const d = await openBreak(), out = d.locator('output'), thick = d.getByLabel('Thickness');
+    assert.equal(await thick.isVisible(), false, 'no line, no look');
+    await d.getByLabel('A line between the columns').check();
+    await thick.selectOption('3pt'); await d.getByLabel('Style').selectOption('dashed'); await d.getByLabel('Color', { exact: true }).selectOption('css');
+    const color = d.getByLabel('Line color, as CSS'); await color.fill('reddish');
+    assert.match(await d.getByRole('alert').textContent(), /needs a CSS color/); assert.equal(await d.getByRole('button', { name: 'Save' }).getAttribute('aria-disabled'), 'true');
+    await color.fill('#7a2e1f');
+    assert.equal(await out.textContent(), '{break section | start:continuous | columns:2 | divider:yes | divider_width:3pt | divider_style:dashed | divider_color:#7a2e1f}');
+    await d.getByRole('button', { name: 'Save' }).click(); await d.waitFor({ state: 'detached' }); await page.waitForTimeout(1500);
+    const rule = where => page.evaluate(w => { const r = w === 'web' ? document.querySelector('.di-read article.di-article') : document.querySelector('.di-pages').shadowRoot.querySelector('.di-sheets'); const c = getComputedStyle(r.querySelector('.di-columns')); return [c.columnRuleWidth, c.columnRuleStyle, c.columnRuleColor]; }, where);
+    assert.deepEqual(await rule('pages'), ['4px', 'dashed', 'rgb(122, 46, 31)']);
+    await page.evaluate(() => { window.draftEditor.pageView = 'web'; }); await page.waitForTimeout(700);
+    assert.deepEqual(await rule('web'), ['4px', 'dashed', 'rgb(122, 46, 31)']);
+  });
+  await check('balance:no: each column runs to the foot of the page before the next; short text stays in one; no words lost', async () => {
+    const W = 'The ferry crossed at dawn and came back at dusk with salt. ';
+    for (const [name, n] of [['short', 4], ['one page', 20], ['pages', 90]]) {
+      const r = await page.evaluate(async ([t, n]) => {
+        window.draftEditor.pageView = 'pages'; window.draftEditor.text = t; await new Promise(r => setTimeout(r, 1700));
+        return [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheets .di-sheet-body')].map(b => {
+          const d = b.querySelector('.di-columns'), B = b.getBoundingClientRect(), z = B.width / b.offsetWidth, g = document.createRange(); if (!d) return { words: (b.textContent.match(/ferry/g) || []).length, over: 0 };
+          g.selectNodeContents(d); const D = d.getBoundingClientRect(), rs = [...g.getClientRects()].filter(r => r.width), first = rs.filter(r => r.left < D.left + D.width / 2), second = rs.length - first.length;
+          return { words: (b.textContent.match(/ferry/g) || []).length, over: b.scrollHeight - b.clientHeight, side: d.scrollWidth - d.clientWidth, second, short: (B.bottom - Math.max(...first.map(r => r.bottom))) / z };
+        });
+      }, [`# T\n\n{break section | start:continuous | columns:2 | balance:no}\n\n${W.repeat(n)}\n\n{break section | start:continuous}\n\nAfter.\n`, n]);
+      assert.equal(r.reduce((a, p) => a + p.words, 0), n, `${name}: ${JSON.stringify(r)}`);
+      assert.ok(r.every(p => p.over <= 1 && !(p.side > 1)), JSON.stringify(r));
+      if (name === 'short') assert.equal(r[0].second, 0, 'all in the first column'); else assert.ok(r[0].second > 0 && r[0].short < 45, `${name}: the first column is full: ${JSON.stringify(r)}`);
+    }
+  });
   await check('no errors, and nothing refused by the Content Security Policy', async () => assert.deepEqual(errors, []));
   await browser.close();
   console.log(`\n${failed ? failed + ' failed' : 'all passed'}`); process.exit(failed ? 1 : 0);

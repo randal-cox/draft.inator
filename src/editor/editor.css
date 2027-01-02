@@ -1148,7 +1148,8 @@
 .di-break-dialog .di-break-columns :is(select, input) { justify-self: start; }
 .di-break-dialog .di-break-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem 1rem; align-items: start; }
 .di-break-dialog .di-break-field { display: grid; gap: .25rem; margin: .4rem 0; min-width: 0; }
-.di-break-dialog :is(.di-break-field, .di-break-divider, .di-disclosure)[hidden] { display: none; }
+.di-break-dialog .di-break-line { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: -.4rem 0 .6rem 1.6rem; }
+.di-break-dialog :is(.di-break-row, .di-break-field, .di-break-divider, .di-disclosure, .hint, input)[hidden] { display: none; }
 .di-break-dialog .di-break-field :is(select, input) { width: 100%; min-width: 0; }
 .di-break-dialog .di-disclosure { margin: .6rem 0; }
 .di-break-dialog .di-disclosure-body { gap: .5rem; padding-bottom: .7rem; }

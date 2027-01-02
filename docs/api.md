@@ -487,7 +487,7 @@ Count, with no DOM. Each counts by the What counts rules (`wordCount`'s result).
 | `BREAK`, `KINDS`, `STARTS`, `MAX_COLUMNS`, `knownKind(type)` | The `{break …}` grammar |
 | `FIRST_PAGE_CHOICES` | A section break's `first_page:` values (`same`, `no_header`, `blank`), each `{ id, words, label }`; `findBreaks` gives it as `firstPage`, and `breakHTML` as `data-di-first-page` |
 | `parseBreak(kind, text)`, `findBreaks(text, inCode)`, `writeBreak(b, was)` | Read and write breaks (unknown options kept) |
-| `breakLabel(b)`, `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n, { gap, divider })`, `COLUMNS_CLOSE` | How a break is named and drawn |
+| `breakLabel(b)`, `lineWords(b)` (a line's own look in words), `breakHTML(b)`, `breakChip(b)`, `columnsOpen(n, { gap, divider, lineWidth, lineStyle, lineColor, balance })`, `COLUMNS_CLOSE` | How a break is named and drawn |
 | `breakInsert(value, start, end, line)`, `breakDeletion(value, b)` | The edits Insert → Break and Delete make |
 | `afterFloat(text, at, floatEnds)` | Whether `at` is just after a floated figure or box (only spaces and line endings since one of `floatEnds`, and no `{break wrap}` next), where the context menu offers Stop wrapping here |
 | `headingClears(text, level, inCode)`, `CLEAR_HTML`, `WRAP_HTML` | Where floats stop by themselves (the start of each top-level `#` heading of `level` or above, the document's `layout.clear_at`), the empty `<div class="di-clear">` put before such a heading when a float comes before it, and the empty, unannounced `<div class="di-break-wrap">` a `{break wrap}` line renders as (`breakHTML` returns it) |
@@ -779,7 +779,8 @@ preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a styl
 
 ### column-style.js
 
-The space and line between a section's columns (`gap:1cm`, `divider:yes` on a section break). `validGap(v)` (0, or a
+The line's look: `validLineWidth(v)` (up to `MAX_LINE`, 12 points, in millimeters), `validLineColor(v)`, `LINE_STYLES`, and `lineLook({ width, style, color, gap })`
+(its CSS, each part `null` where the text says nothing). The space and line between a section's columns (`gap:1cm`, `divider:yes` on a section break). `validGap(v)` (0, or a
 length with its unit up to `MAX_GAP`, 100 mm), `gapValue(gap, n)` (the CSS `column-gap` for n columns, held to a share of the
 width), `readGap(typed, locale)` (`{ gap, guessed, ok }`: what a writer typed, a number alone given the locale's unit), `applyColumnGaps(root)` (the preview: `data-di-column-gap` through the CSSOM, never a style attribute), and
 `columnStyleCSS(html, scope)` (the same as rules, with the line, for print, Pages, and a downloaded page; empty when
