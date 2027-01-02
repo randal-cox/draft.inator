@@ -83,12 +83,11 @@ test('round trip: a figure with a retained reference (asset:…) keeps every opt
   assert.equal(once(quoted), quoted);
   assert.equal(once(once(quoted)), quoted);
   assert.equal(roundtripMarkdown(f, quoted), quoted);
-  // Written bare, the block reads the same source and writes it quoted, as it does an https: address (its rule for a
-  // value holding a colon), with every option kept; after that, nothing changes. Bare or quoted is a decision for Randal.
+  // Written bare, the block reads the same source and leaves it bare (Randal, 2 Jan 2027: "Keep it as typed").
   const bare = quoted.replace('"asset:snap-7f3a@3"', 'asset:snap-7f3a@3');
   assert.equal(f.fromBlock(bare.match(new RegExp(f.pattern.source))).src, 'asset:snap-7f3a@3');
-  assert.equal(once(bare), quoted);
-  assert.equal(once(once(bare)), quoted);
+  assert.equal(once(bare), bare);
+  assert.equal(once(once(bare)), bare);
 });
 
 // The preview, with the blocks loaded as a page loads them.
