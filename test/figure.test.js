@@ -170,3 +170,47 @@ test('the preview shows a literal brace as a brace, not its escape', () => {
   const html = figure.toPreview({ src: '/a.png', alt: 'x', caption: 'The set \\{a, b\\} and {c' });
   assert.equal(html, '<figure><img src="/a.png" alt="x"><figcaption>The set {a, b} and {c</figcaption></figure>');
 });
+
+test('a figure comes back as it was typed: spacing, quotes, escapes, and a bare web address (Randal, 2 Jan 2027)', () => {
+  const re = new RegExp(figure.pattern.source, 'm');
+  const again = t => figure.toBlock(figure.fromBlock(t.match(re)));
+  for (const t of [
+    '{figure js:wave|label:fig:tight|alt:"Odd"|amplitude:1e-3   |  frequency:+2|data-id:7 | bars:12}',
+    '{figure https://example.org/a.png | alt:x}',
+    '{figure asset:a.png|alt:x}',
+    '{figure  "/a b.png"  |  alt: "Space after the colon"  | align:"left" | width: half }',
+    '{figure /a.png | alt:"" | caption:bare: with a colon | wrap:no}',
+    '{figure /a.png | alt:"An \\escape nobody needs" || credit:Ann | }',
+    '{figure /a.png | alt:"one" | alt:"two" | wrap:"yes"}',
+    '{figure /a.png\t|\talt:x}'
+  ]) {
+    assert.ok(re.test(t), t);
+    assert.equal(again(t), t);
+    assert.equal(again(again(t)), t, 'a second pass changes nothing: ' + t);
+  }
+});
+
+test('changing one option of an oddly spaced figure leaves the rest as typed', () => {
+  const t = 'https://example.org/a.png|alt:x  |  data-id:7|width: half | caption:"C" ';
+  const edit = change => { const d = parse(t); change(d); return build(d); };
+  assert.equal(edit(d => { d.alt = 'A new one'; }), '{figure https://example.org/a.png|alt:A new one  |  data-id:7|width: half | caption:"C" }');
+  assert.equal(edit(d => { d.width = 'third'; }), '{figure https://example.org/a.png|alt:x  |  data-id:7|width:third | caption:"C" }');
+  assert.equal(edit(d => { delete d.alt; }), '{figure https://example.org/a.png|  data-id:7|width: half | caption:"C" }');
+  assert.equal(edit(d => { d.caption = ''; }), '{figure https://example.org/a.png|alt:x  |  data-id:7|width: half }');
+  assert.equal(edit(d => { d.credit = 'Ann'; }), '{figure https://example.org/a.png|alt:x  |  data-id:7|width: half | caption:"C" | credit:"Ann" }');
+  assert.equal(edit(d => { d.extra = 'data-id:8'; }), '{figure https://example.org/a.png|alt:x  |  data-id:8|width: half | caption:"C" }');
+  assert.equal(edit(d => { d.extra = ''; }), '{figure https://example.org/a.png|alt:x  |width: half | caption:"C" }');
+  assert.equal(edit(d => { d.src = '/b.png'; }), '{figure /b.png|alt:x  |  data-id:7|width: half | caption:"C" }');
+  // A form that doesn't pass the hidden field back still writes a correct figure, as before.
+  assert.equal(edit(d => { delete d.written; }), '{figure "https://example.org/a.png" | alt:x | data-id:7 | width:half | caption:"C"}');
+});
+
+test('a quote never closed doesn\'t swallow a change made in the form', () => {
+  const body = '/a.png | data-id:7 | alt:"never closed';
+  assert.equal(build(parse(body)), `{figure ${body}}`, 'left alone, it stays as typed');
+  const d = parse(body);
+  d.credit = 'Ann';
+  const back = parse(build(d).slice(8, -1));
+  assert.equal(back.credit, 'Ann');
+  assert.equal(back.alt, d.alt);
+});
