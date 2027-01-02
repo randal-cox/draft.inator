@@ -1036,6 +1036,6 @@ Randal's rule for draft.inator and the apps that embed it:
 
 ## Asking for changes
 
-File a GitHub issue in [randal-cox/draft.inator](https://github.com/randal-cox/draft.inator/issues) with the label
+File a GitHub issue in [evilgeniusofevil/draft.inator](https://github.com/evilgeniusofevil/draft.inator/issues) with the label
 `host:<your app>` (for example `host:contamination`): what you tried, a reproducible example (synthetic text only),
 what you expected, and acceptance criteria. See [AGENTS.md](../AGENTS.md).

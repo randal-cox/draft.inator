@@ -5,8 +5,8 @@
 
 draft.inator's article editor writes Markdown with the Cite and Figure blocks and shows a live preview. It can fill a
 window, or sit in a clearly marked, rounded box inside a site's own page, with the site's header and menus still in
-view. See both in the demos: [the live editor](https://randal-cox.github.io/draft.inator/demo/editor/) and
-[editing inside a site](https://randal-cox.github.io/draft.inator/demo/site/).
+view. See both in the demos: [the live editor](https://evilgeniusofevil.github.io/draft.inator/demo/editor/) and
+[editing inside a site](https://evilgeniusofevil.github.io/draft.inator/demo/site/).
 
 ## Design rules
 

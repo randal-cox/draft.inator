@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Draft.inator's addresses have changed,** because Randal's GitHub name has (2 Jan 2027). The website is now at
+  https://evilgeniusofevil.github.io/draft.inator/, and the old one doesn't forward. Links to the repository on GitHub
+  still work, and now name the new address. Nothing in a page or an app changes.
+
 ## 0.7.5 · 2027-01-02 · On paper
 
 **Upgrading from 0.7.0:** nothing in your pages needs changing. If your app keeps imported citations (`importer.onRecords`),
@@ -110,7 +116,7 @@ page **three ways**, Web, Print, and Annotated, with comments in the margin on s
 in Safari. **Google Docs import**, **aligned text**, **spaces and line breaks**, **underlining**, and **links as chips**.
 **Zoom**, **focus mode**, the **command palette**, and chips that explain themselves. For apps: **Done, Save, and
 Discard**, images, byline, and history from the host, `destroy()`, and **Save beside the menus**. And
-[a website](https://randal-cox.github.io/draft.inator/), with a gallery and a page to try.
+[a website](https://evilgeniusofevil.github.io/draft.inator/), with a gallery and a page to try.
 
 - **Three small things for an app around the editor** (docs.inator's 0017 and 0019; **data contract, additive**: "A
   compact editor, and saved figures"). `head: 'menus'` puts Save at the right of the menus and takes away the strip that

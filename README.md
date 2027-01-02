@@ -1,13 +1,13 @@
 <!-- masthead:top · written by the site kit from the site’s settings. Change it there. -->
-<p><a href="https://randal-cox.github.io/draft.inator/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-name-small.svg"><img src="site/readme/masthead-name.svg" width="45%" align="top" alt="Draft.inator: Write it, cite it, publish it."></picture></a><a href="https://randal-cox.github.io/draft.inator/demo/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-1-small.svg"><img src="site/readme/masthead-menu-1.svg" width="14%" align="top" alt="Gallery"></picture></a><a href="https://randal-cox.github.io/draft.inator/try/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-2-small.svg"><img src="site/readme/masthead-menu-2.svg" width="13%" align="top" alt="Try it"></picture></a><a href="https://randal-cox.github.io/draft.inator/docs/writers.html"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-3-small.svg"><img src="site/readme/masthead-menu-3.svg" width="9%" align="top" alt="Docs"></picture></a><a href="https://randal-cox.github.io/draft.inator/site/cite.html"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-cite-small.svg"><img src="site/readme/masthead-cite.svg" width="19%" align="top" alt="How to cite"></picture></a></p>
+<p><a href="https://evilgeniusofevil.github.io/draft.inator/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-name-small.svg"><img src="site/readme/masthead-name.svg" width="45%" align="top" alt="Draft.inator: Write it, cite it, publish it."></picture></a><a href="https://evilgeniusofevil.github.io/draft.inator/demo/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-1-small.svg"><img src="site/readme/masthead-menu-1.svg" width="14%" align="top" alt="Gallery"></picture></a><a href="https://evilgeniusofevil.github.io/draft.inator/try/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-2-small.svg"><img src="site/readme/masthead-menu-2.svg" width="13%" align="top" alt="Try it"></picture></a><a href="https://evilgeniusofevil.github.io/draft.inator/docs/writers.html"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-3-small.svg"><img src="site/readme/masthead-menu-3.svg" width="9%" align="top" alt="Docs"></picture></a><a href="https://evilgeniusofevil.github.io/draft.inator/site/cite.html"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-cite-small.svg"><img src="site/readme/masthead-cite.svg" width="19%" align="top" alt="How to cite"></picture></a></p>
 
-<p><a href="https://randal-cox.github.io/draft.inator/"><img src="site/shots/banner.jpg" width="100%" alt="Draft.inator: a fountain pen’s nib between curly braces. Write the article. See the page. Beside it, the editor, with an article as text on the left and the finished page on the right."></a></p>
+<p><a href="https://evilgeniusofevil.github.io/draft.inator/"><img src="site/shots/banner.jpg" width="100%" alt="Draft.inator: a fountain pen’s nib between curly braces. Write the article. See the page. Beside it, the editor, with an article as text on the left and the finished page on the right."></a></p>
 
 <p align="center">
-  <a href="https://randal-cox.github.io/draft.inator/demo/example.html?show=article"><img src="site/readme/button-1.svg" height="56" alt="Try the editor"></a>
-  <a href="https://randal-cox.github.io/draft.inator/"><img src="site/readme/button-2.svg" height="56" alt="See the website"></a>
-  <a href="https://randal-cox.github.io/draft.inator/docs/writers.html"><img src="site/readme/button-3.svg" height="56" alt="Writer’s guide"></a>
-  <a href="https://randal-cox.github.io/draft.inator/docs/integration.html"><img src="site/readme/button-4.svg" height="56" alt="Embed it"></a>
+  <a href="https://evilgeniusofevil.github.io/draft.inator/demo/example.html?show=article"><img src="site/readme/button-1.svg" height="56" alt="Try the editor"></a>
+  <a href="https://evilgeniusofevil.github.io/draft.inator/"><img src="site/readme/button-2.svg" height="56" alt="See the website"></a>
+  <a href="https://evilgeniusofevil.github.io/draft.inator/docs/writers.html"><img src="site/readme/button-3.svg" height="56" alt="Writer’s guide"></a>
+  <a href="https://evilgeniusofevil.github.io/draft.inator/docs/integration.html"><img src="site/readme/button-4.svg" height="56" alt="Embed it"></a>
 </p>
 
 ## TL;DR
@@ -40,8 +40,8 @@ Policy, embeds in any web app, and adds Cite and Figure blocks to
 > "Behold, my draft.inator! Now the entire Tri-State Area will have to address my reviewer comments!" (Theandra)
 
 **Status: 0.7.5, "On paper"** (2 Jan 2027); see [the changelog](CHANGELOG.md).
-MIT license: [what you can do with it](https://randal-cox.github.io/draft.inator/site/license.html), in a commercial
-product too, and [what it is built with](https://randal-cox.github.io/draft.inator/site/built-with.html).
+MIT license: [what you can do with it](https://evilgeniusofevil.github.io/draft.inator/site/license.html), in a commercial
+product too, and [what it is built with](https://evilgeniusofevil.github.io/draft.inator/site/built-with.html).
 
 ## Start here
 
@@ -55,8 +55,8 @@ product too, and [what it is built with](https://randal-cox.github.io/draft.inat
 
 ## Try it
 
-- **[The website](https://randal-cox.github.io/draft.inator/)**: [a gallery](https://randal-cox.github.io/draft.inator/demo/)
-  of examples in the real editor, and [a page of your own](https://randal-cox.github.io/draft.inator/try/) to change and
+- **[The website](https://evilgeniusofevil.github.io/draft.inator/)**: [a gallery](https://evilgeniusofevil.github.io/draft.inator/demo/)
+  of examples in the real editor, and [a page of your own](https://evilgeniusofevil.github.io/draft.inator/try/) to change and
   run. Nothing is sent anywhere.
 - **On your computer:** `npm run demo` (Node 22) opens the same site at `http://localhost:4321/demo/`, and the
   embedding example at `/examples/embed/`. To try a pull request before it's merged, see
@@ -77,12 +77,12 @@ product too, and [what it is built with](https://randal-cox.github.io/draft.inat
 
 ## Related
 
-- [cite.inator](https://github.com/randal-cox/cite.inator) (Theandra): the citation compiler, importer, and reader
+- [cite.inator](https://github.com/evilgeniusofevil/cite.inator) (Theandra): the citation compiler, importer, and reader
   panel the editor uses.
 - korazonresearch.org: the first host site, where the Cite block began ([origin](docs/origin.md)).
 - cms.inator: a content manager that uses draft.inator for every rich-text field ([its PRD](docs/cms-inator-prd.md)).
 
 <!-- masthead:foot · written by the site kit from the site’s settings. Change it there. -->
 <hr>
-<p align="center"><a href="https://randal-cox.github.io/draft.inator/CHANGELOG.html"><b>What’s new</b></a> · <a href="https://randal-cox.github.io/draft.inator/docs/roadmap.html"><b>Milestones</b></a> · <a href="https://randal-cox.github.io/draft.inator/site/built-with.html"><b>Pedigree</b></a> · <a href="https://randal-cox.github.io/draft.inator/site/license.html"><b>License</b></a> · <a href="https://github.com/randal-cox/draft.inator"><b>GitHub</b></a></p>
+<p align="center"><a href="https://evilgeniusofevil.github.io/draft.inator/CHANGELOG.html"><b>What’s new</b></a> · <a href="https://evilgeniusofevil.github.io/draft.inator/docs/roadmap.html"><b>Milestones</b></a> · <a href="https://evilgeniusofevil.github.io/draft.inator/site/built-with.html"><b>Pedigree</b></a> · <a href="https://evilgeniusofevil.github.io/draft.inator/site/license.html"><b>License</b></a> · <a href="https://github.com/evilgeniusofevil/draft.inator"><b>GitHub</b></a></p>
 <!-- masthead:foot-end -->

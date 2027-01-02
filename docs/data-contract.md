@@ -689,7 +689,7 @@ Part two: {section}
 ### Boxes (0.6.0)
 
 A border around some text, as a highlight: a sidebar, a callout, a note, a warning, a game module's read-aloud text.
-The article's own Markdown, a block in the shared tag language ([proposal](https://github.com/randal-cox/draft.inator/pull/132)):
+The article's own Markdown, a block in the shared tag language ([proposal](https://github.com/evilgeniusofevil/draft.inator/pull/132)):
 an opening line, Markdown, and `{box end}`, each a line of its own.
 
 ```

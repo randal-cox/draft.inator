@@ -15,7 +15,7 @@ draft.inator.
 ```
 
 **Randal's decisions, 23 Dec 2026** (they override anything below that differs):
-1. cms.inator is its own repository, `randal-cox/cms.inator`.
+1. cms.inator is its own repository, `evilgeniusofevil/cms.inator`.
 2. **KR doesn't change** until cms.inator is worked out; KR keeps Sveltia and its current setup meanwhile.
 3. cms.inator gets **its own Cloudflare account** to experiment with; KR's (Christopher's) is configured later. **High
    priority:** an abstraction layer over Cloudflare (Access applications, groups, identity, Pages) with a **local
@@ -402,7 +402,7 @@ are public.
 Answered 23 Dec 2026 (see the top): 1 (own repository), 2 (coexist; no KR change for now), 3 (own Cloudflare account and
 a simulator first), 4 (accounts internal), 5 (groups as data). Kept below for the record.
 
-1. **Where it lives:** a new repository, `randal-cox/cms.inator` (my recommendation), or a folder in draft.inator
+1. **Where it lives:** a new repository, `evilgeniusofevil/cms.inator` (my recommendation), or a folder in draft.inator
    until it settles? A new repository needs you to create it, or to tell me to.
 2. **Sveltia:** coexist (recommended for now) or replace sooner?
 3. **Access configuration:** generate it through Cloudflare's API (needs an API token with Access rights, saved as a

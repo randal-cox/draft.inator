@@ -2,7 +2,7 @@
 
 A specification for one synthetic Word document that exercises citations, equations, figures, and cross-references
 in a single import, agreed between draft.inator and cite.inator on
-[#35](https://github.com/randal-cox/draft.inator/issues/35). It is written before any code so both projects can check
+[#35](https://github.com/evilgeniusofevil/draft.inator/issues/35). It is written before any code so both projects can check
 it. Nothing in it comes from a private manuscript.
 
 Draft owns this fixture, the projection, numbering, figures, and the single transaction. cite.inator owns citation

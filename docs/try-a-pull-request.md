@@ -1,7 +1,7 @@
 # Try a pull request on your own computer
 
 To see what a pull request does before it's merged, run its demos locally. You need a copy of the repository once
-(`git clone https://github.com/randal-cox/draft.inator.git`). The first run checks for git and Node 22 and offers
+(`git clone https://github.com/evilgeniusofevil/draft.inator.git`). The first run checks for git and Node 22 and offers
 to install what's missing (on a Mac, with Homebrew), always asking first.
 
 ## Each time

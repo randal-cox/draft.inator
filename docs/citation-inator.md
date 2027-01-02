@@ -1,6 +1,6 @@
 # draft.inator and cite.inator
 
-[cite.inator](https://github.com/randal-cox/cite.inator) (formerly citation.inator) is the citation library: it reads citation markers in
+[cite.inator](https://github.com/evilgeniusofevil/cite.inator) (formerly citation.inator) is the citation library: it reads citation markers in
 a page, looks works up, formats citations and endnotes, and shows readers a panel about each source. draft.inator is
 the writing side: it gives writers a form for those markers, and keeps the markers tidy across a whole site.
 

@@ -6,7 +6,7 @@
   "type": "module",
   "license": "MIT",
   "author": "Randal Cox",
-  "repository": { "type": "git", "url": "git+https://github.com/randal-cox/draft.inator.git" },
+  "repository": { "type": "git", "url": "git+https://github.com/evilgeniusofevil/draft.inator.git" },
   "files": ["src", "tools", "vendor", "docs", "CHANGELOG.md", "LICENSE"],
   "bin": { "draft-inator": "tools/cli.js" },
   "scripts": {
