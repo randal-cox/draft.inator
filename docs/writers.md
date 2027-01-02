@@ -539,7 +539,7 @@ on that one tag, with no replies. It is kept as written and never shown.
   Columns can have a gap of your own and a line between them (`gap:1cm`, `divider:yes`; in the Break dialog, "Gap between
   columns" and "A line between the columns"). In the dialog a number alone is read in your own units and written with
   them: `1` is 1 cm, or 1 in in the US. The line can have its own thickness, style, and color (`divider_width:2pt`,
-  `divider_style:dashed`, `divider_color:rose`). Columns end level unless you turn off **Balance the columns**
+  `divider_style:dashed`, `divider_color:rose`); the color can be any CSS color, such as `#73a`. Columns end level unless you turn off **Balance the columns**
   (`balance:no`): in Print, each then fills the page before the next one starts;
   `{break column}` starts the next column. A section break can also leave the header off its first page, or leave that
   page blank (`first_page:no_header`, `first_page:blank`; in the Break dialog, "The section’s first page"). On screen each is a

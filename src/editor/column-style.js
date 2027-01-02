@@ -29,6 +29,19 @@ export function validLineWidth(v) {
 }
 /** Whether a line's color is one the editor draws: a box's named colors (box.js), or a plain CSS color. */
 export const validLineColor = v => COLORS.some(c => c.id === v) || (v !== 'transparent' && !!safeColor(v));
+/**
+ * A line's color as the writer typed it, as it is written: a palette name in any case ("Rose"), and a hex color typed
+ * without its # ("73a") gets one, which `guessed` says, so the writer can be told.
+ * @returns {{ color: string|null, guessed: boolean, ok: boolean }}  `color` null for an empty box.
+ */
+export function readLineColor(typed) {
+  const v = String(typed ?? '').trim(), low = v.toLowerCase();
+  if (!v) return { color: null, guessed: false, ok: true };
+  if (COLORS.some(c => c.id === low)) return { color: low, guessed: false, ok: true };
+  if (validLineColor(v)) return { color: v, guessed: false, ok: true };
+  const guessed = validLineColor('#' + v);
+  return { color: guessed ? '#' + v : v, guessed, ok: guessed };
+}
 // Named colors are box.js's variables, with their light values behind them for a page without them.
 const NAMED_LINES = { parchment: '#a8864f', sky: '#5b86b0', mint: '#4f8f6a', rose: '#b5545c', lilac: '#7d68a8', stone: '#8a847a' };
 const lineColor = v => (FILLS.some(f => f.id === v) ? `var(--di-line-${v}, ${NAMED_LINES[v]})`

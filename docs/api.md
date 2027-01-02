@@ -605,7 +605,7 @@ the browser alike.
 | `TAG`, `BOX_LABEL`, `BOX_OPTIONS`, `BOX_END`, `BOX_CLOSE` | The tag word, the label pattern (`box:name`), the options a box reads, the end line, and the HTML that closes a box |
 | `FILLS`, `COLORS`, `BORDERS`, `STYLES`, `SIZES`, `FLOATS`, `ALIGNS` | The words each option accepts (`FILLS` and `COLORS` are `{ id, label }`) |
 | `PRESETS`, `boxPresets(...extras)` | The built-in presets (sidebar, note, warning, read-aloud), and those in force with a site's added (`window.DRAFT_BOXES`, the `boxes` option), each value checked: `{ presets, problems }` |
-| `safeColor(v)`, `checkBoxOption(key, value)` | The checks: a CSS color this lets through (hex, `rgb()`, `hsl()`, named), or null; one option's `{ ok, value, css?, message? }` |
+| `safeColor(v)`, `checkBoxOption(key, value)` | The checks: a CSS color this lets through (hex, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, named), or null; one option's `{ ok, value, css?, message? }` |
 | `splitSegments(body)`, `decodeValue(raw)`, `encodeValue(v)` | The tag language's pieces, quoting, and escaping, as a box reads and writes them |
 | `readBoxLine(line)`, `hasBoxes(text)`, `findBoxes(text, { presets })`, `boxAt(text, pos, options)` | Read a box line; every box and every problem (located by line and column); the box at an offset |
 | `resolveBox(opener, presets)` | What a box looks like, its preset's settings under its own |
@@ -779,7 +779,7 @@ preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a styl
 
 ### column-style.js
 
-The line's look: `validLineWidth(v)` (up to `MAX_LINE`, 12 points, in millimeters), `validLineColor(v)`, `LINE_STYLES`, and `lineLook({ width, style, color, gap })`
+The line's look: `validLineWidth(v)` (up to `MAX_LINE`, 12 points, in millimeters), `validLineColor(v)`, `readLineColor(typed)` (`{ color, guessed, ok }`: a hex color typed without its `#` gets one), `LINE_STYLES`, and `lineLook({ width, style, color, gap })`
 (its CSS, each part `null` where the text says nothing). The space and line between a section's columns (`gap:1cm`, `divider:yes` on a section break). `validGap(v)` (0, or a
 length with its unit up to `MAX_GAP`, 100 mm), `gapValue(gap, n)` (the CSS `column-gap` for n columns, held to a share of the
 width), `readGap(typed, locale)` (`{ gap, guessed, ok }`: what a writer typed, a number alone given the locale's unit), `applyColumnGaps(root)` (the preview: `data-di-column-gap` through the CSSOM, never a style attribute), and

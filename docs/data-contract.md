@@ -728,7 +728,8 @@ The bell tolls once, and the water stills.
   | `float` | `none`, `left`, or `right`: text wraps around the box |
 
 - **A CSS color** is one of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` of plain
-  numbers, and CSS's named colors: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
+  numbers, CSS's named colors, and (unreleased, additive) `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, and
+  `color(display-p3 …)` of plain numbers: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
   that isn't valid (a fill that isn't a color, `width:300%`) is kept as written, reported, and never reaches the
   page. Options a box doesn't know, `comment:`, and positional flags are kept as written. If an option is given twice,
   the first is used.
@@ -1548,6 +1549,9 @@ problems.
 - Unreleased (additive, Randal, 1 Jan 2027): `divider_width:`, `divider_style:`, `divider_color:`, and `balance:` on a
   section break with columns (above, "Breaks"). Without them a break is read, written, and drawn as before; an earlier
   version keeps them as written and draws the usual line and level columns.
+- Unreleased (additive, Randal, 2 Jan 2027): a CSS color, in a box or a line between columns, may also use `hwb()`,
+  `lab()`, `lch()`, `oklab()`, `oklch()`, or `color()`. An earlier version keeps such a value as written, and draws
+  the usual color.
 - Unreleased (additive, Randal, 1 Jan 2027): `gap:` and `divider:` on a section break with columns (above, "Breaks"). A
   break with neither is drawn byte for byte as before. An earlier reader still reads a break that has them as a section
   break, since an option it doesn't know is kept and ignored: it draws the columns with its own gap and no line.

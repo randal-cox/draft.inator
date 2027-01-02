@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { findBreaks, breakInsert, breakDeletion, breakHTML, breakLabel, breakChip, writeBreak, parseBreak } from '../src/editor/breaks.js';
-import { validGap, readGap, columnStyleCSS, validLineWidth, validLineColor, lineLook } from '../src/editor/column-style.js';
+import { validGap, readGap, columnStyleCSS, validLineWidth, validLineColor, readLineColor, lineLook } from '../src/editor/column-style.js';
 import { printCSS, printHTML, paperArticle } from '../src/editor/print.js';
 import { standaloneHTML } from '../src/editor/file-menu.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
@@ -208,6 +208,14 @@ test('the line\'s look and balance: read, drawn only from checked values, and wr
   for (const v of ['', '0', '0pt', '2', '13pt', '1rem', '1pt; color: red', undefined]) assert.ok(!validLineWidth(v), String(v));
   for (const v of ['rose', 'ink', '#7a2e1f', 'teal', 'rgb(1, 2, 3)']) assert.ok(validLineColor(v), v);
   for (const v of ['', 'transparent', 'url(x)', 'red; x: y', 'var(--x)']) assert.ok(!validLineColor(v), v);
+  // As typed (Randal, 2 Jan 2027): three digits, any notation, palette names in any case, and a # left out is put in.
+  for (const [typed, color, guessed] of [['#73a', '#73a', false], [' 73a ', '#73a', true], ['7A2E1F', '#7A2E1F', true], ['Rose', 'rose', false], ['Teal', 'Teal', false], ['oklch(60% .15 30)', 'oklch(60% .15 30)', false]])
+    assert.deepEqual(readLineColor(typed), { color, guessed, ok: true }, typed);
+  for (const v of ['reddish', '7a2e1', '#12', 'url(x)']) assert.equal(readLineColor(v).ok, false, v);
+  for (const v of ['#73a', 'oklch(60% .15 30 / 50%)', 'rgb(1, 2, 3)', 'color(display-p3 1 .5 0)']) {
+    const t = writeBreak({ ...findBreaks('{break section | columns:2 | divider:yes}')[0], lineColor: v }, findBreaks('{break section | columns:2 | divider:yes}')[0]);
+    assert.equal(findBreaks(t)[0].lineColor, v, t); assert.equal(writeBreak(findBreaks(t)[0], findBreaks(t)[0]), t);
+  }
   const line = '{break section | columns:2 | divider:yes | divider_width:"2pt" | keep:"me" | divider_style:dashed | divider_color:rose | balance:no}';
   const b = findBreaks(line)[0], w = (change, was = b) => writeBreak({ ...was, ...change }, was);
   assert.deepEqual([b.lineWidth, b.lineStyle, b.lineColor, b.balance], ['2pt', 'dashed', 'rose', false]);

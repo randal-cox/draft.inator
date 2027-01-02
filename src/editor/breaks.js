@@ -16,7 +16,7 @@
 
 import { fenceMarks, containerMarks } from './code.js';
 import { explainBreak } from './explain.js';
-import { validGap, readGap, validLineWidth, validLineColor, LINE_STYLES } from './column-style.js';
+import { validGap, readGap, validLineWidth, validLineColor, readLineColor, LINE_STYLES } from './column-style.js';
 import { COLORS } from './box.js';
 import { makeDisclosure } from './disclosure.js';
 
@@ -316,17 +316,20 @@ export function openBreak(editor, found) {
   let badGap = false;
   const gapInput = el('input', { type: 'text', id: gapId, autocomplete: 'off', spellcheck: 'false', maxlength: '12', placeholder: 'Such as 1cm', 'aria-describedby': gapId + '-hint' });
   const gapHint = el('p', { class: 'hint', id: gapId + '-hint', 'aria-live': 'polite', text: usual });
+  // What is wrong is said under the box it is about, and the box turns red.
+  const gapError = el('p', { class: 'di-error', id: gapId + '-error', role: 'alert' });
   gapInput.value = state.gap ?? '';
   gapInput.addEventListener('input', () => {
     const r = readGap(gapInput.value, locale);
     badGap = !r.ok;
-    if (badGap) gapInput.setAttribute('aria-invalid', 'true'); else { gapInput.removeAttribute('aria-invalid'); state.gap = r.gap; }
+    if (r.ok) state.gap = r.gap;
     gapHint.textContent = r.ok && r.guessed ? `Read as ${r.gap}.` : usual;
+    gapHint.hidden = badGap;
     draw();
   });
   // Left, the box shows what is written.
   gapInput.addEventListener('change', () => { if (!badGap) { gapInput.value = state.gap ?? ''; gapHint.textContent = usual; } });
-  const gapField = el('div', { class: 'di-break-field' }, [el('label', { for: gapId, text: 'Gap between columns' }), gapInput, gapHint]);
+  const gapField = el('div', { class: 'di-break-field' }, [el('label', { for: gapId, text: 'Gap between columns' }), gapInput, gapHint, gapError]);
   const divBox = el('input', { type: 'checkbox', id: divId });
   divBox.checked = state.divider;
   divBox.addEventListener('change', () => { state.divider = divBox.checked; draw(); });
@@ -338,21 +341,27 @@ export function openBreak(editor, found) {
   const lineWidth = select('line-width', 'Thickness', choices(widths), state.lineWidth || '', v => { state.lineWidth = v || null; });
   const lineStyle = select('line-style', 'Style', choices(LINE_STYLES.map(s => [s === 'solid' ? '' : s, cap(s)])), state.lineStyle === 'solid' ? '' : state.lineStyle || '', v => { state.lineStyle = v || null; });
   const named = c => !c || COLORS.some(x => x.id === c), OTHER = 'css';
-  const colorInput = el('input', { type: 'text', 'aria-label': 'Line color, as CSS', placeholder: 'Such as #7a2e1f', maxlength: '64', autocomplete: 'off', spellcheck: 'false' });
+  const colorInput = el('input', { type: 'text', 'aria-label': 'Line color, as CSS', 'aria-describedby': `di-break-${n}-color-hint di-break-${n}-color-error`, placeholder: 'Such as #7a2e1f', maxlength: '64', autocomplete: 'off', spellcheck: 'false' });
   colorInput.value = named(state.lineColor) ? '' : state.lineColor;
-  let badColor = false;
+  const colorUsual = 'A name such as teal, a hex color such as #73a or #7a2e1f, or any other CSS color, such as oklch(60% .15 30).';
+  const colorHint = el('p', { class: 'hint', id: `di-break-${n}-color-hint`, 'aria-live': 'polite', text: colorUsual });
+  const colorError = el('p', { class: 'di-error', id: `di-break-${n}-color-error`, role: 'alert' });
+  // `noColor`: "A CSS color…" chosen and nothing typed yet, which is marked only once Save is pressed.
+  let badColor = false, noColor = false;
   const readColor = () => {
-    const v = colorInput.value.trim();
-    badColor = lineColor.select.value === OTHER && !validLineColor(v);
-    if (badColor) colorInput.setAttribute('aria-invalid', 'true'); else colorInput.removeAttribute('aria-invalid');
-    if (!badColor && lineColor.select.value === OTHER) state.lineColor = v;
+    const r = readLineColor(colorInput.value);
+    noColor = !r.color; badColor = !r.ok;
+    colorHint.textContent = r.ok && r.guessed ? `Read as ${r.color}.` : colorUsual;
+    if (r.ok && r.color) state.lineColor = r.color;
   };
   const lineColor = select('line-color', 'Color', choices([['', 'Gray'], ...COLORS.map(c => [c.id, c.label]), [OTHER, 'A CSS color…']]), named(state.lineColor) ? state.lineColor || '' : OTHER, v => {
-    if (v === OTHER) readColor(); else { badColor = false; state.lineColor = v || null; }
+    if (v === OTHER) readColor(); else { badColor = noColor = false; state.lineColor = v || null; }
   });
   colorInput.addEventListener('input', () => { readColor(); draw(); });
+  colorInput.addEventListener('change', () => { if (!badColor && !noColor) { colorInput.value = state.lineColor; colorHint.textContent = colorUsual; } });
   lineColor.node.append(colorInput);
   const lineRow = el('div', { class: 'di-break-row di-break-line' }, [lineWidth.node, lineStyle.node, lineColor.node]);
+  const colorNotes = el('div', { class: 'di-break-notes' }, [colorHint, colorError]);
   const balId = `di-break-${n}-balance`, balBox = el('input', { type: 'checkbox', id: balId, 'aria-describedby': balId + '-hint' });
   balBox.checked = state.balance;
   balBox.addEventListener('change', () => { state.balance = balBox.checked; draw(); });
@@ -371,10 +380,15 @@ export function openBreak(editor, found) {
   const save = el('button', { type: 'submit', class: 'di-primary', text: 'Save' });
   const titleId = `di-break-${n}-title`;
   const form = el('form', { method: 'dialog' }, [el('h2', { id: titleId, text: 'Break' }),
-    el('div', { class: 'di-break-row' }, [kind.node, begins.node]), kindHint, el('div', { class: 'di-break-row' }, [columns.node, gapField]), divField, lineRow, balField, balHint, firstBox, kept, outBox, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
+    el('div', { class: 'di-break-row' }, [kind.node, begins.node]), kindHint, el('div', { class: 'di-break-row' }, [columns.node, gapField]), divField, lineRow, colorNotes, balField, balHint, firstBox, kept, outBox, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
   const dialog = el('dialog', { class: 'di-dialog di-ask di-break-dialog', 'aria-labelledby': titleId }, [form]);
   editor.root.append(dialog);
 
+  function mark(input, error, text) {
+    if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    if (error.textContent !== (text || '')) error.textContent = text || '';
+    error.hidden = !text;
+  }
   function draw() {
     const section = state.type === 'section', many = section && state.columns > 1;
     for (const x of [begins.node, columns.node, firstBox]) x.hidden = !section;
@@ -386,11 +400,14 @@ export function openBreak(editor, found) {
     firstBox.setSummary(first.select.selectedOptions[0]?.textContent || '');
     out.textContent = writeBreak(state, found);
     outBox.setSummary(out.textContent);
-    const wrong = badGap && many, wrongColor = badColor && !lineRow.hidden;
-    problem.textContent = wrong ? 'The gap needs a length up to 10cm (4in), such as 1cm, 8mm, or 0.5in.' : wrongColor ? 'The line needs a CSS color, such as #7a2e1f or teal.' : '';
-    // Save stays unavailable until the break would be written differently.
-    if (wrong) { save.setAttribute('aria-disabled', 'true'); save.title = 'The gap isn’t a length'; }
-    else if (wrongColor) { save.setAttribute('aria-disabled', 'true'); save.title = 'The line’s color isn’t one'; }
+    const css = !lineRow.hidden && !colorInput.hidden, wrong = badGap && many, wrongColor = css && badColor;
+    colorNotes.hidden = !css; colorHint.hidden = wrongColor;
+    mark(gapInput, gapError, wrong && 'This needs a length up to 10cm (4in), such as 1cm, 8mm, or 0.5in.');
+    mark(colorInput, colorError, wrongColor && 'This isn’t a CSS color. Try a name such as teal, or a hex color such as #73a or #7a2e1f.');
+    problem.textContent = '';
+    // Save stays unavailable until the break would be written differently. A mistake doesn't gray it: its box is red, and
+    // Save goes to it.
+    if (wrong || wrongColor || (css && noColor)) { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
     else if (out.textContent === opened) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
     else { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
   }
@@ -408,8 +425,11 @@ export function openBreak(editor, found) {
   });
   form.addEventListener('submit', e => {
     e.preventDefault();
-    if (problem.textContent && badGap && !gapField.hidden) { gapInput.focus(); return; }
-    if (problem.textContent && badColor && !lineRow.hidden) { colorInput.focus(); return; }
+    if (badGap && !gapField.hidden) { gapInput.focus(); return; }
+    if ((badColor || noColor) && !lineRow.hidden) {
+      if (noColor) { colorHint.hidden = true; mark(colorInput, colorError, 'Type a color here, such as teal or #73a, or choose one under Color.'); }
+      colorInput.focus(); return;
+    }
     if (save.getAttribute('aria-disabled') === 'true') { problem.textContent = 'Nothing changed yet.'; return; }
     if (!still()) { problem.textContent = 'The article changed while this was open. Cancel and try again.'; return; }
     const line = writeBreak(state, found);
