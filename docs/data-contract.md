@@ -335,7 +335,10 @@ document:
       pages: 0                  # an estimate: counted words ÷ words_per_page
     words_per_page: 500         # for the page estimate (default 500; 1 or more)
   page:                         # print and Pages layout (0.6.0); every default is how printing was before
-    size: auto                  # auto (Letter in the US and Canada, A4 elsewhere) | a4 | letter | legal | a5
+    size: auto                  # auto (Letter in the US and Canada, A4 elsewhere) | a4 | letter | legal | a5 | custom
+    width: ""                   # with size: custom, both sides: a CSS length from 50mm to 10 meters, 1000cm (11in); else not read
+    height: ""
+    orientation: portrait       # portrait (a custom paper as written) | landscape (the longer side across)
     margin:                     # each a CSS length (20mm, 2cm, 0.75in, 54pt, 1pc, 72px, 0); empty for the paper's own
       top: ""
       right: ""
@@ -1546,6 +1549,11 @@ problems.
   `stripSpaces`, `lineBreakHTML`, and `LINE_BREAK_CSS` for hosts. `{break line}` was before a kind of break no one
   knew, drawn as a labeled marker ("Break: line"); no page used it. A page without these is drawn as before. (An
   unreleased draft had `{break space …}` for blank space; it is folded into `{break line …}`.)
+- Unreleased (additive, Randal, 1 Jan 2027): landscape and custom paper. `page.orientation` (`portrait`, the default, or
+  `landscape`), and `page.size: custom` with `page.width` and `page.height`. The `page` print option takes a custom size
+  too. A page with none of these prints as before, and nothing is written until a writer chooses one. An earlier version
+  keeps the new values as written and uses the automatic paper, upright. An import offers a file's landscape and other
+  paper sizes, which it used to leave out.
 
 - 0.7.0 (additive, Randal, 31 Dec 2026): `mountEditor`'s `sensitive`, names and topics to
   keep private ([above](#names-and-topics-to-keep-private-070)), and in the comments' store, `anonymity-ok`

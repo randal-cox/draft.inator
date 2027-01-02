@@ -1,7 +1,7 @@
 // A browser check of comments ({comment id:…} … {comment end | id:…}, and the threads at the end; comments.js), in
 // headless Chromium (not part of `npm test`, which runs on Node alone). Serve the repository first, then run this:
 //   NO_OPEN=1 node scripts/serve.js 8842 &
-//   node test/browser/comments.check.cjs       (DRAFT_URL=… for another address)
+//   node test/browser/comments.check.cjs       (DRAFT_URL=… for another address; BROWSER=webkit for WebKit)
 // It needs Playwright (require('playwright')) with its Chromium. On the demo's ?sample=comments page, under its strict
 // Content Security Policy: the threads kept out of the text box and Tidy view but in the whole text; a comment added
 // on a selection (⌘⌥M / Ctrl+Alt+M); a reply; resolve and reopen; the Comments list with its filter and Show
@@ -12,7 +12,7 @@
 // and View → Show resolved comments (with the list's Show resolved, kept for the session); View → Show comments in
 // preview off; the context menu's Comment… and Open comment thread; and Compare versions and Who wrote what with the
 // threads said in words, never their JSON (SHOT_COMPARE=path saves a screenshot of Compare).
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
@@ -38,7 +38,7 @@ const menu = (page, name) => page.locator('.di-menubar > .di-view > .di-menu-but
 const SECRET = 'This sentence is for the referee';
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await playwright[process.env.BROWSER || 'chromium'].launch();
 
   await check('the threads stay out of the text box, and in the whole text byte for byte; overlapping stretches are highlighted', async () => {
     const { page, context } = await open(browser, '?sample=comments&versions=off&tidy=off');
@@ -319,6 +319,7 @@ const SECRET = 'This sentence is for the referee';
       done({ html: d.documentElement.outerHTML, pages: d.querySelectorAll('.di-noted').length, more: d.querySelectorAll('.di-noted-more').length, lines: d.querySelectorAll('.di-note-lines path').length,
         numbers: [...d.querySelectorAll('[data-di-note]')].map(x => x.dataset.diNote), notes: [...d.querySelectorAll('.di-margin-note')].map(x => { const r = x.getBoundingClientRect(), p = x.closest('.di-noted')?.getBoundingClientRect(); return { n: x.querySelector('.di-note-number').textContent, text: x.textContent, inside: !p || (r.top >= p.top && r.bottom <= p.bottom && r.right <= p.right) }; }) }); }; } }).observe(document.querySelector('.di-editor'), { childList: true });
     document.querySelector(`.di-menubar [data-cmd="${c}"]`).click();
+    setTimeout(() => document.querySelector('dialog.di-print-paper .di-print-go')?.click(), 200);   // WebKit's note about a custom paper
   }), cmd);
 
   await check('Annotated: each page smaller on its own paper, a note for each open comment joined to its words by a line, none overlapping; only there', async () => {
@@ -417,6 +418,33 @@ const SECRET = 'This sentence is for the referee';
     await page.waitForTimeout(700);
     await page.evaluate(() => { window.draftEditor.text = '# No comments\n\nJust words.\n'; });
     await page.waitForFunction(() => document.querySelector('.di-menubar [data-cmd="print-comments"]').hidden);
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Annotated on a landscape page and a custom paper: the paper and the page in it keep their shape, every note beside them, on the screen and printed', async () => {
+    const { page, context } = await open(browser, '?sample=comments&versions=off');
+    for (const [paper, w, h] of [[{ size: 'letter', orientation: 'landscape' }, 11, 8.5], [{ size: 'custom', width: '11in', height: '13in' }, 11, 13], [{ size: 'custom', width: '20in', height: '8in', orientation: 'landscape' }, 20, 8]]) {
+      const said = `${w} × ${h} in`;
+      await page.evaluate(() => { window.draftEditor.pageView = 'annotated'; window.draftEditor.openDocumentSettings(); });
+      const d = page.locator('.di-doc-dialog[open]'); await d.waitFor(); await d.getByRole('tab', { name: 'Page' }).click();
+      await d.locator('[data-path="page.size"] select').selectOption(paper.size);
+      if (paper.width) { await d.locator('[data-path="page.width"] input').fill(paper.width); await d.locator('[data-path="page.height"] input').fill(paper.height); }
+      else await d.getByRole('radio', { name: 'Landscape', exact: true }).check();
+      await d.locator('button[type=submit]').click();
+      await page.waitForFunction(want => { const s = document.querySelector('.di-pages').shadowRoot.querySelector('.di-noted > .di-sheet'); return s && s.offsetWidth === want[0] && s.offsetHeight === want[1]; }, [w * 96, h * 96], { timeout: 15000 });
+      await page.waitForTimeout(500);
+      const r = await page.evaluate(() => { const b = x => x.getBoundingClientRect(), p = document.querySelector('.di-pages').shadowRoot.querySelector('.di-noted'), s = p.querySelector('.di-sheet'), P = b(p), Z = b(s);
+        return { wide: p.offsetWidth, tall: p.offsetHeight, ratio: Z.width / Z.height, inside: Z.right <= P.right && Z.bottom <= P.bottom + 1,
+          notes: [...document.querySelectorAll('.di-margin-notes .di-margin-note')].map(n => b(n)).map(n => n.left >= Z.right && n.right <= P.right + 1 && n.top >= P.top - 1 && n.bottom <= P.bottom + 1 && n.width > 120) }; });
+      assert.equal(r.wide, w * 96, `${said}: the paper's width`); assert.ok(r.tall >= h * 96, `${said}: the paper's height, or more for its notes`);
+      assert.ok(Math.abs(r.ratio - w / h) < 0.01 && r.inside, `${said}: the page in it, ${JSON.stringify(r)}`);
+      assert.deepEqual(r.notes, [true, true, true, true], `${said}: each note beside the page, on its paper`);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/annotated-${w}x${h}.png` });
+      const p = await printing(page, 'print-comments');
+      assert.deepEqual(p.notes.map(n => n.n), ['1', '2', '3', '4'], `${said}: printed`); assert.ok(p.notes.every(n => n.inside), `${said}: inside the printed paper`);
+      await page.waitForTimeout(700);
+    }
     assert.deepEqual(page.errors, []);
     await context.close();
   });

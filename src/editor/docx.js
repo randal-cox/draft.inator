@@ -11,6 +11,7 @@
 // DOMParser (or one passed in) reads the XML.
 import { ommlToLatex, tidyLatex, text as symbolsToLatex } from './omml.js';
 import { attributeComment } from './people.js';
+import { validValue } from './document.js';
 
 /** The files in a zip, by name, as bytes (stored or deflated entries; enough for Office files). */
 export async function unzip(bytes) {
@@ -915,7 +916,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     return out;
   };
   const hasSlots = slotsBySect.some(v => ['header', 'footer'].some(row => v[row] && SLOT_COLS.some(c => v[row][c].length)));
-  // The paper: Letter, A4, Legal, or A5 by its size in twips, and its margins in inches.
+  // The paper: Letter, A4, Legal, or A5 by its size in twips, or a custom one; whether it is landscape; and its margins in inches.
   const paper = (() => {
     const s = sects[0], sz = s && kid(s, 'pgSz'), mar = s && kid(s, 'pgMar');
     if (!sz) return null;
@@ -923,16 +924,20 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     const landscape = attr(sz, 'orient') === 'landscape' || w > h;
     if (w > h) [w, h] = [h, w];
     const near = (a, b) => Math.abs(w - a) <= 30 && Math.abs(h - b) <= 30;
-    const size = near(12240, 15840) ? 'letter' : near(11906, 16838) ? 'a4' : near(12240, 20160) ? 'legal' : near(8391, 11906) ? 'a5' : '';
     const inch = v => `${Math.round(v / 1440 * 100) / 100}in`;
+    // Another size is a custom paper, its sides as the page lies; one too small or too large for that is reported.
+    const sides = (landscape ? [h, w] : [w, h]).map(inch), custom = ['width', 'height'].every((k, i) => validValue('page.' + k, sides[i]));
+    const size = near(12240, 15840) ? 'letter' : near(11906, 16838) ? 'a4' : near(12240, 20160) ? 'legal' : near(8391, 11906) ? 'a5' : custom ? 'custom' : '';
     const margin = mar ? Object.fromEntries(['top', 'right', 'bottom', 'left'].map(k => [k, inch(Math.abs(twips(mar, k)))])) : null;
     const start = Number(attr(kid(s, 'pgNumType'), 'start'));
-    return { size, landscape, margin, start: Number.isFinite(start) && start > 1 ? start : 0 };
+    return { size, sides, landscape, margin, start: Number.isFinite(start) && start > 1 ? start : 0 };
   })();
   let page = null;
   if (paper || hasSlots) {
     page = {};
     if (paper?.size) page.size = paper.size;
+    if (paper?.size === 'custom') [page.width, page.height] = paper.sides;
+    if (paper?.landscape) page.orientation = 'landscape';
     if (paper?.margin) page.margin = paper.margin;
     if (hasSlots) {
       // The file's headers and footers say what every slot holds: the defaults ({title}, {page}) step aside.
@@ -1165,8 +1170,11 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   if (lost.headerPictures) notes.push(`${lost.headerPictures} picture${plural(lost.headerPictures, '', 's')} in a header or footer (add ${plural(lost.headerPictures, 'it', 'them')} to the header block as an image: ![words](path))`);
   if (evenPages) notes.push('the different header or footer on even pages (the odd pages\' is used on every page)');
   if (firstDiffers && firstPage !== 'blank' && firstPage !== 'no_header') notes.push('a first page with a header or footer of its own (the other pages\' is used)');
-  if (paper && !paper.size) notes.push('the paper size (not Letter, A4, Legal, or A5): the page settings keep the site\'s');
-  if (paper?.landscape) notes.push('the landscape page (pages are drawn upright)');
+  if (paper && !paper.size) notes.push('the paper size (smaller or larger than a page can be here): the page settings keep the site\'s');
+  // One paper for the whole document, the first section's: a section turned the other way is said, not lost quietly.
+  const wide = s => { const z = kid(s, 'pgSz'); return z ? attr(z, 'orient') === 'landscape' || twips(z, 'w') > twips(z, 'h') : null; };
+  const turned = paper ? sects.slice(1).filter(s => wide(s) !== null && wide(s) !== paper.landscape).length : 0;
+  if (turned) notes.push(`the ${paper.landscape ? 'portrait' : 'landscape'} pages of ${turned} section${plural(turned, '', 's')} (every page is ${paper.landscape ? 'landscape' : 'portrait'}, as the first section's are)`);
   if (lost.nested) notes.push(`${lost.nested} table${plural(lost.nested, '', 's')} inside another table, flattened into ${plural(lost.nested, 'its cell', 'their cells')} as text (each row's cells joined, rows separated by “;”), since Markdown tables can't hold tables`);
   if (lost.images) notes.push(`${lost.images} image${plural(lost.images, '', 's')} set inside text or a table${lost.formats.size ? ` or in a format browsers can't show (${[...lost.formats].join(', ')})` : ''} (add ${plural(lost.images, 'it', 'them')} with Figure)`);
   if (lost.drawings) notes.push(`${lost.drawings} text box${plural(lost.drawings, '', 'es')}, chart${plural(lost.drawings, '', 's')}, or grouped drawing${plural(lost.drawings, '', 's')}`);

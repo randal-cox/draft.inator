@@ -217,12 +217,19 @@ is untouched. The frame's stylesheet is adopted through the CSSOM (`adoptedStyle
 pictures put in as `data:` addresses when only this page can see them), or, with `file: { print: { render } }`, the
 text rendered again through your renderer (for a host whose preview `render` draws nothing, `render: () => ''`).
 
+**WebKit ignores `@page { size }`** (Safari, 27.2): its print window's paper holds, upright unless the writer chooses
+otherwise. Drawn landscape pages are turned a quarter there to fill upright paper (`turnedPrintCSS`, print.js), by a
+container query on the paper's width, since `(orientation)` answers for the print frame. A browser that honors the size
+never turns them. What CSS can't mend is said before printing, in WebKit only and once for each size (`askPaper`,
+`paperToChoose`): a paper other than the locale's Letter or A4, and Landscape where the text flows onto the paper
+(`print.render`, or `print: { pages: false }`). Otherwise a landscape page prints as drawn pages from every view there.
+
 What prints, and how:
 
 | | On paper |
 |---|---|
 | Text | A serif face already on the reader's system (`SERIF`: Iowan Old Style, Palatino, Charter, Cambria, Noto Serif, DejaVu Serif, Georgia; nothing is fetched), 11 pt on 1.4, justified and hyphenated in the document's language (`justify: false` for ragged right), paragraphs indented after the first, widows and orphans of 3 |
-| Page | `@page` size and margins: the document's `page.size` and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
+| Page | `@page` size and margins: the document's `page.size` (with `page.width` and `page.height` when it is `custom`), `page.orientation`, and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`, or `'custom'` with a `width` and a `height`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure; an inch on a custom paper, less on a small one. On a short page (A5 on its side), pictures are at most four fifths of the text's height |
 | Headers and footers | The six slots of the document's settings (`page.header.*`, `page.footer.*`) as `@page` margin boxes (Chromium 131 and later): by default the title, shortened, at the upper right from page 2, and the page number centered at the foot. `{page}` and `{pages}` are the page counters; a section's title and a section's own blocks by a named page per section. `pageNumbers: false` empties the numbers; `runningHead` (`false` or a string) is what `{title}` reads. When the document's headers, footers, or numbering are its own, or in Pages layout, the editor prints the drawn pages instead (below) |
 | Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honors), never split |
 | Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centered, the title above and the caption below at the table's width; a long table repeats its header on each page |
@@ -353,7 +360,7 @@ footers, and restarts and section counts work. Otherwise it prints as before (ab
 } }` always prints the CSS way. Safari prints the drawn pages as shown; printed the CSS way, it shows only its own
 header and footer (the page's title and address, the date, and "Page 1 of 3"), if the reader turns them on.
 
-Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; `{heading}`, the
+Not done yet: rulers; notes at the foot of their page; a section that changes paper size, orientation, or margins; `{heading}`, the
 latest heading on the page (Word's STYLEREF), as its own token; the page limit using the real page count in Pages.
 
 ## The Edit menu

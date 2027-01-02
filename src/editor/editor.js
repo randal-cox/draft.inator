@@ -74,7 +74,7 @@ import { openNewComment, openThread, openCommentsList, openCommentWalk, drawComm
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
-import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, automaticPaper, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
+import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, turnedPrintCSS, paperToChoose, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
 import { findSlotBlocks, slotHTML, frontMatterValues, joinNames, customPages, htmlSections, SLOTS } from './pages.js';
 import { resolveImages, hostImageURL, importedImage, imageProblems as imageProblemsIn, imageProblemsText } from './images.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -4148,12 +4148,37 @@ export function mountEditor(root, options = {}) {
   // Whether Print prints the drawn pages: in Pages layout (what you see), and whenever the document's headers, footers,
   // or numbering are its own, or a section sets its own (pages.js, customPages), since CSS can't restart page numbers
   // or count a section's pages, and Firefox and Safari draw no CSS headers at all. And whenever a section has columns,
-  // which Safari doesn't print from CSS (print-columns.js).
+  // which Safari doesn't print from CSS (print-columns.js). And in WebKit, a landscape page: only drawn pages can be turned
+  // to fill its upright paper (print.js, turnedPrintCSS).
   const printsPages = () => {
-    if (pageView === 'pages') return true;
+    if (pageView === 'pages' || (WEBKIT && turnedPrintCSS(pageSetup(printSettings())))) return true;
     const article = pagesArticle();
     return /<div class="di-columns\b/.test(article) || customPages(docSettings(), htmlSections(article));
   };
+  // WebKit's print window isn't told the page's paper, so a page on any but the everyday one says which to choose there,
+  // once for each size. Drawn pages turn to fill upright paper by themselves; text that flows onto the paper can't (a host's
+  // print.render, or print.pages: false), so there a landscape page says to choose Landscape. Resolves to whether to go on.
+  const WEBKIT = /^Apple/.test(navigator.vendor || ''), paperSaid = new Set();
+  function askPaper(drawn) {
+    if (!WEBKIT) return Promise.resolve(true);
+    const setup = pageSetup(printSettings()), paper = paperToChoose(setup, navigator.language), lying = !drawn && !!turnedPrintCSS(setup);
+    const key = `${paper}${lying ? ', landscape' : ''}`;
+    if (!key || paperSaid.has(key)) return Promise.resolve(true);
+    const choose = [paper && `${paper} paper`, lying && 'Landscape'].filter(Boolean).join(' and ');
+    const why = ['Safari can’t choose this for you.', lying && 'In the print window, choose Landscape.',
+      paper && `In the print window, set Paper Size to ${paper}; if it isn’t listed, add it with Manage Custom Sizes…. On other paper, pages may be cut or print small.`].filter(Boolean).join(' ');
+    return new Promise(resolve => {
+      const go = el('button', { type: 'button', class: 'di-primary di-print-go', text: 'Print…' }), cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
+      const ask = el('dialog', { class: 'di-dialog di-ask di-print-paper', 'aria-labelledby': 'di-print-paper-title', 'aria-describedby': 'di-print-paper-why' }, [
+        el('h2', { id: 'di-print-paper-title', text: `Choose ${choose} in the print window` }),
+        el('p', { id: 'di-print-paper-why', text: why }),
+        el('div', { class: 'di-actions' }, [cancel, go])]);
+      const done = ok => { ask.close(); ask.remove(); if (ok) paperSaid.add(key); resolve(ok); };
+      go.addEventListener('click', () => done(true)); cancel.addEventListener('click', () => done(false));
+      ask.addEventListener('cancel', e => { e.preventDefault(); done(false); });
+      root.append(ask); ask.showModal(); go.focus();
+    });
+  }
   async function printDrawnPages(opener, { notes = false } = {}) {
     let r = notes ? null : pagesDrawn && pageView === 'pages' && pagesDrawn.text === source.value && pagesDrawn.access === viewKey() && pagesDrawn.settings === JSON.stringify(printSettings().settings) ? pagesDrawn : null;
     if (!r) {
@@ -4179,7 +4204,7 @@ export function mountEditor(root, options = {}) {
     try {
       const sheet = new win.CSSStyleSheet();
       sheet.replaceSync(pagesCSS(r.setup, r.article) +
-        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : ''));
+        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : '') + turnedPrintCSS(r.setup));
       doc.adoptedStyleSheets = [sheet];
     } catch { /* a browser without constructable stylesheets prints the pages unstyled rather than not at all */ }
     await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
@@ -4203,6 +4228,7 @@ export function mountEditor(root, options = {}) {
     const opener = document.activeElement;
     feed.flush();
     if (accessBlocked('Print')) return;
+    if (!await askPaper(true)) { opener?.focus?.(); return; }
     const hid = !marksShown();
     if (hid) { printingNotes = true; render(); }
     try {
@@ -4217,7 +4243,9 @@ export function mountEditor(root, options = {}) {
     const opener = document.activeElement;
     feed.flush();
     if (accessBlocked('Print')) return;
-    if (PRINT.pages !== false && typeof PRINT.render !== 'function' && printsPages()) {
+    const drawn = PRINT.pages !== false && typeof PRINT.render !== 'function' && printsPages();
+    if (!await askPaper(drawn)) { opener?.focus?.(); return; }
+    if (drawn) {
       // Annotated prints as it looks, comments and all; every other view prints without them.
       await printDrawnPages(opener, { notes: annotated && !!printNotesItem && shownIds(preview).length > 0 });
       return;
@@ -5264,7 +5292,9 @@ export function mountEditor(root, options = {}) {
         const before = fields ? readDocumentSettings(frontMatter).value : hostDoc;
         const next = structuredClone(before || {});
         const into = (a, b) => { for (const [k, v] of Object.entries(b)) { if (v && typeof v === 'object' && !Array.isArray(v)) into(a[k] && typeof a[k] === 'object' ? a[k] : (a[k] = {}), v); else a[k] = v; } return a; };
-        into(next, { page });
+        // The file's paper is upright unless it says otherwise, also over a page that was landscape.
+        const upright = page.size && !page.orientation && docSettings().page.orientation === 'landscape' ? { orientation: 'portrait' } : {};
+        into(next, { page: { ...page, ...upright } });
         try { saveDocument(next); } catch { return ''; }
         captions.notes.page = null;
         return 'The file\'s page setup is now the page\'s: see Document settings, Page. Undo doesn\'t take settings back; change them there.';

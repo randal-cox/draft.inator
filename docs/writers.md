@@ -597,6 +597,17 @@ To change the paper, the margins, or the headers and footers, click **Page…** 
 as Automatic: your site's own, if it has one; otherwise Letter in the US and Canada, and A4 in most other countries. All
 of it is saved with the page.
 
+For a landscape page, or a paper of any size, click **Page…** too. Choose **Portrait** or **Landscape**; the small page
+turns as you do. For your own size, choose **Custom** under **Paper size**, and type a width and
+a height with their units, such as `11in` and `13in`, or `28cm`. Each can be from 2 inches (50 mm) to
+10 meters (393 inches), for a poster or a banner. If the width is more than the height, the page is landscape. The whole
+document has one paper and one orientation.
+
+Chrome, Edge, and Firefox take the paper from the page when you print. Safari doesn't, so there:
+
+- a landscape page is turned to fill upright paper, so you needn't choose Landscape (if you do, it prints straight);
+- for paper other than your usual Letter or A4, a note says which size to choose in the print window.
+
 Every page has six places in its margins: upper left, center, and right, and lower left, center, and right. Set them in
 **File → Document settings… → Page** (or click a header or footer on a page, or **Page…** in
 the bar over the preview). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
@@ -606,7 +617,7 @@ section, and how many the section has), `{title}`, `{date}`, and `{author}`. So 
 of 12"; the tab shows how it reads on page 2.
 
 The margins are the dashed lines on the small page: click one (the arrows show where) to set all four, with units
-(`20mm`, `0.75in`), or **Same on all sides**. Below the page: the paper size, **On the first page** (the same, no header,
+(`20mm`, `0.75in`), or **Same on all sides**. Below the page: **On the first page** (the same, no header,
 or blank), **Section first pages**, and, under **Page numbers**, the first number, the section numbering starts from,
 and whether it starts again at each section.
 

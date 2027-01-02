@@ -28,6 +28,7 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
       const r = await page.evaluate(async () => {
         document.querySelectorAll('.di-print-frame').forEach(f => f.remove());
         document.querySelector('.di-menubar [data-cmd="print"]').click();
+      setTimeout(() => document.querySelector('dialog.di-print-paper .di-print-go')?.click(), 200);   // Safari's note about a paper that isn't the usual one
         let f; for (let i = 0; i < 80 && !(f = document.querySelector('.di-print-frame'))?.contentDocument?.querySelector('.di-colset'); i++) await new Promise(ok => setTimeout(ok, 50));
         const sh = f.contentDocument.querySelector('.di-sheets'), chars = root => {
           const out = [], w = root.ownerDocument.createTreeWalker(root, 4), g = root.ownerDocument.createRange();
@@ -58,6 +59,7 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
     const r = await page.evaluate(async () => {
       document.querySelectorAll('.di-print-frame').forEach(f => f.remove());
       document.querySelector('.di-menubar [data-cmd="print"]').click();
+      setTimeout(() => document.querySelector('dialog.di-print-paper .di-print-go')?.click(), 200);   // Safari's note about a paper that isn't the usual one
       for (let i = 0; i < 80 && !document.querySelector('.di-print-frame')?.contentDocument?.querySelector('.di-sheet'); i++) await new Promise(ok => setTimeout(ok, 50));
       const b = [...document.querySelector('.di-print-frame').contentDocument.querySelectorAll('.di-sheet-body')];
       return [b.length, b.filter(x => x.scrollHeight > x.clientHeight + 20).length];

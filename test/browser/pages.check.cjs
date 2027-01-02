@@ -1,4 +1,5 @@
-// A browser check of Pages layout (src/editor/paginate.js, pages.js), in headless Chromium (not part of `npm test`,
+// A browser check of Pages layout (src/editor/paginate.js, pages.js), in headless Chromium, or
+// WebKit with BROWSER=webkit, which writes no PDF to count (not part of `npm test`,
 // which runs on Node alone). Serve the repository first, then run this:
 //   NO_OPEN=1 node scripts/serve.js 8861 &
 //   node test/browser/pages.check.cjs       (DRAFT_URL=… for another address)
@@ -11,7 +12,7 @@
 // the first with no header on its first page ({break section | first_page:no_header}), the last setting it back.
 // ?sample=columns opens a note whose two-column section holds a box too tall for its first column.
 // SHOTS=dir saves paged-brand.png (a page with the masthead) and page-grid-expanded.png (a slot opened out) there.
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -19,7 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const BASE = process.env.DRAFT_URL || 'http://localhost:8861/demo/editor/';
-const SHOTS = process.env.SHOTS || '';
+const SHOTS = process.env.SHOTS || '', KIND = process.env.BROWSER || 'chromium';
 const BRAND = 'Example Press Notes from the river towns';
 const results = [];
 async function check(name, fn) {
@@ -51,8 +52,11 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
   return !want || s.some((x, i) => i > 0 && x.querySelector('[data-slot="footer.center"]').textContent.startsWith('Page 1 of'));
 }, restarted, { timeout: 15000 });
 
+// Safari's note about the paper (A5 and custom sizes here), which Chromium never shows.
+const pastNote = async page => { if (KIND === 'webkit') await page.locator('dialog.di-print-paper .di-print-go').click(); };
+
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await playwright[KIND].launch();
 
   await check('Pages layout: N pages, "Page 1 of N" at the foot, the site\'s header from page 2, each section\'s own header', async () => {
     const { page, context } = await open(browser);
@@ -232,9 +236,8 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
       await mini.locator(`.di-mini-margin-${side}`).focus();
       assert.match(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), new RegExp(`^${side[0].toUpperCase()}${side.slice(1)} margin`));
     }
-    assert.equal(await dialog.locator('.di-slot-none').textContent(), 'Choose a place on the page.');
-    const cap = await dialog.locator('.di-mini-caption').evaluate(c => ({ fits: c.scrollHeight <= c.clientHeight + 1, title: c.title, text: c.textContent }));
-    assert.ok(cap.fits && cap.title === cap.text && /^Page 2 of \d+, in “/.test(cap.text), `the caption is one line, whole on hover: ${JSON.stringify(cap)}`);
+    assert.match(await mini.getAttribute('aria-label'), /^Headers, footers, and margins, as on page 2 of \d+, in “/, 'which page is said, not shown');
+    assert.doesNotMatch(await dialog.locator('.di-page-slots').innerText(), /Choose a place|Page 2 of \d+, in/);
     if (SHOTS) await mini.screenshot({ path: path.join(SHOTS, 'page-tab-mini.png') });
     assert.equal(await dialog.locator('.di-margin-editor').isVisible(), false, 'closed until a margin is chosen');
     await mini.locator('.di-mini-margin-left').click();
@@ -314,12 +317,14 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     });
     await page.locator('.di-write').click({ position: { x: 200, y: 200 } });
     await page.keyboard.press('ControlOrMeta+p');
+    await pastNote(page);
     await page.waitForFunction(() => window.__printed, null, { timeout: 10000 });
     const p = await page.evaluate(() => window.__printed);
     assert.equal(p.sheets, n);
     assert.equal(p.adopted, 1);
     assert.equal(p.styles, 0);
     // The same document as a PDF: one PDF page a sheet, the footers on them.
+    if (KIND !== 'chromium') { await context.close(); return; }
     const paper = await context.newPage();
     await paper.setContent(p.html.replace('</head>', `<style>${p.css}</style></head>`), { waitUntil: 'load' });
     const file = path.join(os.tmpdir(), `draft-pages-${process.pid}.pdf`);
@@ -375,6 +380,135 @@ const waitPages = (page, restarted = false) => page.waitForFunction(want => {
     const late = await marked('these he never charged');
     assert.equal(late.length, 1, 'one mark at a time');
     assert.equal(late[0].page, '2', 'the part on page 2: ' + JSON.stringify(late));
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+
+  await check('Landscape on upright paper: each sheet turned to fill it, straight on landscape paper and where the browser takes the size; Safari says what it can’t choose', async () => {
+    const { page, context } = await open(browser);
+    await waitPages(page);
+    const print = () => page.evaluate(() => new Promise(done => {
+      new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) {
+        if (n.classList?.contains('di-print-paper')) { o.disconnect(); const said = n.textContent, go = n.querySelector('.di-print-go'); watch(said); setTimeout(() => go.click(), 50); return; }
+        if (n.classList?.contains('di-print-frame')) { o.disconnect(); watch('', n); return; } } }).observe(document.querySelector('.di-pages').closest('.di-editor'), { childList: true, subtree: true });
+      function watch(said, frame) {
+        const take = n => { n.contentWindow.print = () => { const d = n.contentDocument; done({ said, html: d.querySelector('.di-sheets')?.outerHTML || '', css: [...d.adoptedStyleSheets[0].cssRules].map(r => r.cssText).join('\n') }); }; };
+        if (frame) take(frame); else new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) { o.disconnect(); take(n); } }).observe(document.body, { childList: true, subtree: true });
+      }
+      document.querySelector('.di-menubar [data-cmd="print"]').click();
+    }));
+    const paper = async (size, landscape) => {
+      await page.evaluate(() => window.draftEditor.openDocumentSettings()); const d = page.locator('.di-doc-dialog[open]'); await d.getByRole('tab', { name: 'Page' }).click();
+      await d.locator('[data-path="page.size"] select').selectOption(size); await d.getByRole('radio', { name: landscape ? 'Landscape' : 'Portrait', exact: true }).check();
+      await d.getByRole('button', { name: 'Apply' }).click(); await page.waitForTimeout(1200); await waitPages(page);
+    };
+    await paper('a4', true);
+    const r = await print();
+    assert.equal(r.said, '', 'the everyday paper (A4 here), turned by itself: nothing to say');
+    // The print frame's own page, as wide as WebKit makes it on each paper.
+    const sheet = await (await browser.newContext()).newPage(); await sheet.emulateMedia({ media: 'print' });
+    const at = async width => { await sheet.setViewportSize({ width, height: 800 }); return sheet.evaluate(() => [...document.querySelectorAll('.di-sheets > .di-sheet')].slice(0, 2).map(s => { const b = s.getBoundingClientRect(), t = s.querySelector('.di-sheet-head').getBoundingClientRect(); return { w: Math.round(b.width / 9.6), h: Math.round(b.height / 9.6), fills: Math.abs(b.left) < 5, headRight: t.left > b.left + b.width / 2, turned: getComputedStyle(s).transform !== 'none' }; })); };
+    await sheet.setContent(`<!DOCTYPE html><html><head><style>${r.css}</style></head><body>${r.html}</body></html>`);
+    for (const width of [744, 699, 794]) for (const s of await at(width)) assert.deepEqual(s, { w: 82, h: 116, fills: true, headRight: true, turned: true }, `upright A4, ${width} px wide`);
+    for (const width of [1052, 1007, 1123]) for (const s of await at(width)) assert.deepEqual([s.turned, s.w, s.h], [false, 117, 83], `A4 lying, ${width} px wide`);
+    // Upright pages have no such rule at all.
+    await paper('a4', false); assert.ok(!/rotate\(90deg\)/.test((await print()).css));
+    // Another paper, and Landscape from Web: said before printing, in WebKit alone, and once.
+    await paper('a5', true); const a5 = await print();
+    assert.match(a5.said, KIND === 'webkit' ? /^Choose A5 paper in the print window/ : /^$/); assert.equal((await print()).said, '', 'once');
+    assert.deepEqual(page.errors, []);
+    await context.close();
+    // From Web: WebKit prints the drawn pages, turned and whole; Chromium the flowing text, on paper it is told of.
+    const web = await open(browser, '?sample=comments&versions=off');
+    await web.page.evaluate(() => { const e = window.draftEditor; e.pageView = 'web'; e.text = '# A long walk\n\n' + 'The path went on over the hill and down again to the water.\n\n'.repeat(90) + 'The very end.\n'; e.openDocumentSettings(); });
+    const d = web.page.locator('.di-doc-dialog[open]'); await d.getByRole('tab', { name: 'Page' }).click(); await d.getByRole('radio', { name: 'Landscape', exact: true }).check(); await d.locator('button[type=submit]').click();
+    await web.page.evaluate(() => { new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame')) n.contentWindow.print = () => { const c = n.contentDocument; window.__p = { sheets: c.querySelectorAll('.di-sheet').length, end: /The very end/.test(c.body.textContent), turns: [...c.adoptedStyleSheets[0].cssRules].some(r => /rotate\(90deg\)/.test(r.cssText)) }; }; }).observe(document.body, { childList: true, subtree: true }); });
+    await web.page.waitForTimeout(700);
+    await web.page.evaluate(() => document.querySelector('.di-menubar [data-cmd="print"]').click());
+    await web.page.waitForFunction(() => window.__p, null, { timeout: 8000 });
+    const p = await web.page.evaluate(() => window.__p);
+    assert.ok(p.end, 'the whole article'); assert.deepEqual([p.sheets > 1, p.turns], KIND === 'webkit' ? [true, true] : [false, false]);
+    assert.equal(await web.page.locator('dialog.di-print-paper').count(), 0, 'nothing to say');
+    // A site that prints no drawn pages: the words flow, so Safari's writer is asked for Landscape. Cancel prints nothing.
+    if (KIND === 'webkit') {
+      await web.page.evaluate(async () => {
+        const { mountEditor } = await import(new URL('../../src/editor/editor.js', location.href)); document.body.replaceChildren();
+        window.__p = null; await mountEditor(document.body.appendChild(document.createElement('div')), { text: 'A short synthetic page.\n', document: { page: { orientation: 'landscape' } }, storageKey: null, versions: false, file: { print: { pages: false } } }).ready;
+        document.querySelector('.di-menubar [data-cmd="print"]').click();
+      });
+      const note = web.page.locator('dialog.di-print-paper'); await note.waitFor({ timeout: 8000 });
+      assert.equal(await note.locator('h2').textContent(), 'Choose Landscape in the print window');
+      await note.getByRole('button', { name: 'Cancel' }).click(); await web.page.waitForTimeout(400); assert.equal(await web.page.evaluate(() => window.__p), null);
+      await web.page.evaluate(() => document.querySelector('.di-menubar [data-cmd="print"]').click()); await note.getByRole('button', { name: 'Print…' }).click();
+      await web.page.waitForFunction(() => window.__p, null, { timeout: 8000 });
+    }
+    await web.context.close();
+  });
+
+  await check('Landscape and a custom paper: chosen in the Page tab; the small page, the pages, and print follow; a size no page can be is said', async () => {
+    const { page, context } = await open(browser);
+    await waitPages(page);
+    await page.locator('.di-pages').evaluate(h => h.shadowRoot.querySelectorAll('.di-sheet')[1].querySelector('[data-slot="header.right"]').click());
+    const dialog = page.locator('.di-doc-dialog[open]');
+    await dialog.waitFor();
+    const mini = dialog.locator('.di-mini-page'), ratio = () => mini.evaluate(m => { const r = m.getBoundingClientRect(); return r.width / r.height; });
+    const near = async (want, said) => { const r = await ratio(); assert.ok(Math.abs(r - want) < 0.02, `${said}: ${r}, not ${want}`); };
+    const size = dialog.locator('[data-path="page.size"] select'), field = side => dialog.locator(`[data-path="page.${side}"] input`);
+    const way = name => dialog.getByRole('radio', { name, exact: true });
+    const box = () => mini.evaluate(m => [m.offsetWidth, m.offsetHeight]), upright = await box();
+    assert.ok(await way('Portrait').isChecked());
+    assert.equal(await field('width').isVisible(), false, 'a width and a height only for Custom');
+    await way('Landscape').check();
+    await near(210 / 148, 'A5 on its side');
+    const lying = await box();
+    assert.ok(Math.abs(lying[0] - upright[1]) <= 1 && Math.abs(lying[1] - upright[0]) <= 1, `one scale: portrait ${upright}, landscape ${lying}`);
+    await page.setViewportSize({ width: 380, height: 800 });
+    const fits = await mini.evaluate(m => { const a = m.getBoundingClientRect(), d = m.closest('dialog').getBoundingClientRect(); return [a.left >= d.left, a.right <= d.right, a.width > 150]; });
+    assert.deepEqual(fits, [true, true, true], 'in a narrow dialog');
+    if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, `page-narrow-${KIND}.png`) });
+    await page.setViewportSize({ width: 1400, height: 900 });
+    // Custom starts from the page as it is, then takes what is typed; a page wider than tall is landscape.
+    await size.selectOption('custom');
+    assert.deepEqual([await field('width').inputValue(), await field('height').inputValue()], ['210mm', '148mm']);
+    await field('width').fill('11 in');
+    await field('height').fill('13in');
+    await near(11 / 13, '11 × 13 in');
+    assert.ok(await way('Portrait').isChecked(), 'taller than wide: portrait');
+    await field('width').fill('900in');
+    assert.match(await dialog.locator('[data-path="page.width"] .di-doc-note').textContent(), /^From 2in .*10 meters/);
+    assert.equal(await field('width').getAttribute('aria-invalid'), 'true');
+    await near(11 / 13, 'the last good size is kept');
+    await field('width').fill('11in');
+    assert.equal(await dialog.locator('[data-path="page.width"] .di-doc-note').isVisible(), false);
+    await way('Landscape').check();
+    assert.deepEqual([await field('width').inputValue(), await field('height').inputValue()], ['13in', '11in'], 'turned: the fields say the page as it lies');
+    await near(13 / 11, '13 × 11 in');
+    if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, 'page-custom.png') });
+    await dialog.locator('.di-mini-margin-left').click();
+    await dialog.locator('[data-path="page.margin.left"] input').fill('12.5in');
+    assert.match(await dialog.locator('.di-paper-note').textContent(), /^These margins leave too little room for text/);
+    await dialog.locator('[data-path="page.margin.left"] input').fill('');
+    assert.equal(await dialog.locator('.di-paper-note').isVisible(), false);
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await page.waitForFunction(() => /· 13 × 11 in ·/.test(document.querySelector('.di-pages-count').textContent), null, { timeout: 15000 });
+    const shape = await page.locator('.di-pages').evaluate(h => { const s = h.shadowRoot.querySelector('.di-sheet'); return [s.offsetWidth, s.offsetHeight]; });
+    assert.deepEqual(shape, [13 * 96, 11 * 96]);
+    assert.ok((await sheets(page)).every(s => s.over <= 1), 'nothing runs past a margin');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'pages-landscape.png') });
+    const doc = await page.evaluate(() => window.draftEditor.documentSettings.page);
+    assert.deepEqual([doc.size, doc.width, doc.height, doc.orientation], ['custom', '13in', '11in', 'landscape']);
+    // Print: the same sheets, on paper of that shape.
+    await page.evaluate(() => {
+      window.__rule = null;
+      new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('di-print-frame'))
+        n.contentWindow.print = () => { window.__rule = [...n.contentDocument.adoptedStyleSheets[0].cssRules].map(r => r.cssText).filter(t => t.startsWith('@page')).join(' '); }; }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.evaluate(() => window.draftEditor.printHTML()).then(html => assert.match(html, /@page \{ size: 13in 11in;/));
+    await page.locator('.di-write').click({ position: { x: 200, y: 200 } });
+    await page.keyboard.press('ControlOrMeta+p');
+    await pastNote(page);
+    await page.waitForFunction(() => window.__rule !== null, null, { timeout: 10000 });
+    if (KIND === 'chromium') assert.match(await page.evaluate(() => window.__rule), /size: 13in 11in/);
     assert.deepEqual(page.errors, []);
     await context.close();
   });
