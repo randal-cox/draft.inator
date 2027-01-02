@@ -1,5 +1,5 @@
 {
-  "name": "Draft.inator",
+  "name": "draft.inator",
   "tagline": "Write it, cite it, publish it.",
   "mark": "site/mark.svg",
   "icon": "site/icon.svg",
@@ -69,7 +69,7 @@
       "path": "index.html",
       "home": true,
       "kind": "home",
-      "title": "Draft.inator: write the article, see the page",
+      "title": "draft.inator: write the article, see the page",
       "body": "home.html",
       "description": "An article editor for the web, with citations, figures, equations, comments, versions, and printed pages."
     },
