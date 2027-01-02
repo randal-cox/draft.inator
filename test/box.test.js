@@ -106,9 +106,10 @@ test('values: quoting and escaping as the tag language says', () => {
 });
 
 test('validation: unsafe fills and colors are refused, kept in the text, reported, and never reach the page', () => {
-  for (const ok of ['#fff', '#F6EDD6', '#f6edd680', 'rgb(1, 2, 3)', 'rgba(1,2,3,.5)', 'rgb(1 2 3 / 50%)', 'hsl(30 50% 40%)', 'hsla(30, 50%, 40%, 0.3)', 'rebeccapurple', 'Red'])
+  for (const ok of ['#fff', '#F6EDD6', '#f6edd680', 'rgb(1, 2, 3)', 'rgba(1,2,3,.5)', 'rgb(1 2 3 / 50%)', 'hsl(30 50% 40%)', 'hsla(30, 50%, 40%, 0.3)', 'rebeccapurple', 'Red',
+    '#73a', 'hwb(194 0% 0%)', 'lab(50% 40 -20)', 'lch(52% 72 50deg / .5)', 'oklab(40% .1 .1)', 'oklch(60% .15 30)', 'rgb(none 0 0)', 'color(display-p3 1 .5 0 / 50%)'])
     assert.ok(safeColor(ok), ok);
-  for (const bad of ['url(x)', 'red;background:url(x)', 'var(--x)', 'expression(alert(1))', '#12345', 'rgb(1,2)', 'red /* */', 'calc(1px)', '"red"', 'inherit', 'currentcolor', 'red}body{display:none'])
+  for (const bad of ['url(x)', 'red;background:url(x)', 'var(--x)', 'expression(alert(1))', '#12345', 'rgb(1,2)', 'red /* */', 'calc(1px)', 'oklch(60%, .15, 30)', 'oklch(from red l c h)', 'color(url(x) 1 1 1)', 'color-mix(in srgb, red, var(--x))', 'lab(1 2)', '"red"', 'inherit', 'currentcolor', 'red}body{display:none'])
     assert.equal(safeColor(bad), null, bad);
   const line = '{box | fill:"red;background:url(https://example.org/x)" | color:var(--evil) | width:300% | border:99 | radius:x | padding:3vh | align:middle | float:up | style:groove | label:spell}';
   const r = readBoxLine(line);

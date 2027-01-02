@@ -359,7 +359,7 @@ const pastNote = async page => { if (KIND === 'webkit') await page.locator('dial
   });
 
   await check('Columns (?sample=columns): a box that doesn\'t fit goes on in the next column, then the next page; the cursor is followed to its part', async () => {
-    const { page, context } = await open(browser, '?sample=columns&tidy=off');
+    const { page, context } = await open(browser, '?sample=columns&tidy=off&paper=a5');
     await waitPages(page);
     const boxes = await page.evaluate(() => [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheet')].map(s => {
       const body = s.querySelector('.di-sheet-body'), b = body.getBoundingClientRect(), mid = b.left + b.width / 2;

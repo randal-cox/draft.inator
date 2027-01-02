@@ -15,7 +15,8 @@ export const PRINT_COLUMNS_CSS = `
 .di-colset-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .di-colset-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .di-colset-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .di-columns-divider > .di-col { align-self: stretch; }
-.di-columns-divider > .di-col + .di-col::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--di-col-gap, 7mm) / -2); border-left: .5pt solid #777; }
+.di-columns-divider > .di-col + .di-col:not(:empty)::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc((var(--di-col-gap, 7mm) + var(--di-rule-width, .5pt)) / -2);
+  border-left: var(--di-rule-width, .5pt) var(--di-rule-style, solid) var(--di-rule-color, #777); }
 .di-col-open.di-box { border-bottom: 0 !important; padding-bottom: 0 !important; border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
 .di-col-cont.di-box { border-top: 0 !important; padding-top: 0 !important; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
 .di-paper .di-col-cont { text-indent: 0 !important; margin-top: 0 !important; }
@@ -36,6 +37,9 @@ export function setPrintColumns(root) {
 }
 
 function setOne(d) {
+  // Columns filled in turn (balance:no) keep the height they were filled to (paginate.js), which the copy for print carries.
+  const filled = +d.dataset?.diFill;
+  if (filled > 0) d.style.setProperty('height', `${filled}px`);
   const doc = d.ownerDocument, win = doc.defaultView, style = win.getComputedStyle(d), count = parseInt(style.columnCount, 10);
   if (!(count > 1 && count <= 6)) return false;
   const box = d.getBoundingClientRect(), scale = d.offsetWidth ? box.width / d.offsetWidth : 1;
