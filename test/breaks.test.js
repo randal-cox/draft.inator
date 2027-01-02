@@ -203,6 +203,31 @@ test('gap: and divider: on a section with columns: read, drawn, written back as 
   assert.ok(standaloneHTML({ article: both }).includes('.di-article .di-columns-divider { column-rule: 1px solid #777; }'));
 });
 
+test('orientation: a section\'s own way up: read, drawn, written back as written, and not for a continuous one', () => {
+  const line = '{break section | columns:2 | orientation:"landscape" | keep:"me"}', b = findBreaks(line)[0];
+  const w = (change, was = b) => writeBreak({ ...was, ...change }, was);
+  assert.equal(b.orientation, 'landscape');
+  assert.equal(w({}), line, 'byte for byte');
+  assert.equal(w({}, findBreaks(w({}))[0]), line, 'a second pass changes nothing');
+  assert.equal(w({ orientation: 'portrait' }), '{break section | columns:2 | orientation:portrait | keep:"me"}');
+  assert.equal(w({ orientation: null }), '{break section | columns:2 | keep:"me"}');
+  assert.equal(w({ begins: 'continuous' }), '{break section | columns:2 | keep:"me" | start:continuous}', 'it goes when it stops being read');
+  assert.equal(w({ type: 'page' }), '{break page | keep:"me"}');
+  assert.equal(writeBreak({ type: 'section', begins: 'odd', columns: 2 }, b), line.replace('}', ' | start:odd}'), 'a caller that doesn\'t know it keeps it');
+  assert.equal(writeBreak({ type: 'section', orientation: 'landscape' }), '{break section | orientation:landscape}');
+  for (const odd of ['{break section | orientation:sideways}', '{break section | start:continuous | orientation:landscape}', '{break page | orientation:landscape}']) {
+    const o = findBreaks(odd)[0];
+    assert.equal(writeBreak(o, o), odd);
+    assert.doesNotMatch(breakHTML(o), /data-di-orientation|landscape<|sideways/);
+  }
+  const cont = findBreaks('{break section | start:continuous | orientation:landscape}')[0];
+  assert.equal(writeBreak({ ...cont, columns: 2 }, cont), '{break section | start:continuous | orientation:landscape | columns:2}', 'never read there, so not dropped');
+  assert.match(breakLabel(b), /· new page · 2 columns · landscape$/);
+  assert.match(breakChip(b).explain, /on landscape pages/);
+  assert.match(breakHTML(findBreaks('{break section | orientation:landscape}')[0]), /aria-label="Section break, new page, landscape" data-di-orientation="landscape">/);
+  assert.doesNotMatch(breakHTML(findBreaks('{break section}')[0]), /orientation/);
+});
+
 test('the line\'s look and balance: read, drawn only from checked values, and written back as written', () => {
   for (const v of ['1pt', '0.5pt', '2px', '1mm', '12pt']) assert.ok(validLineWidth(v), v);
   for (const v of ['', '0', '0pt', '2', '13pt', '1rem', '1pt; color: red', undefined]) assert.ok(!validLineWidth(v), String(v));
@@ -255,4 +280,15 @@ test('readGap: a number alone gets the unit its writer expects, and the unit is 
   for (const v of ['wide', '-1', '1rem', '400', '1cm; color: red', '1.2.3']) assert.equal(readGap(v, 'en-GB').ok, false, v);
   // In the article itself a number alone is still no gap: it would mean something else on another reader's computer.
   assert.equal(parseBreak('{break section | columns:2 | gap:1}').gap, null);
+});
+
+test('a section with its own way up and its columns\' look: both are kept, whichever one changes', () => {
+  const line = '{break section | columns:2 | divider:yes | divider_color:rose | orientation:landscape | balance:no}', b = findBreaks(line)[0];
+  const w = change => writeBreak({ ...b, ...change }, b);
+  assert.equal(w({}), line);
+  assert.equal(w({ lineColor: 'sky' }), line.replace('rose', 'sky'));
+  assert.equal(w({ orientation: 'portrait' }), line.replace('landscape', 'portrait'));
+  assert.equal(w({ columns: 1 }), '{break section | orientation:landscape}');
+  assert.equal(w({ begins: 'continuous' }), '{break section | columns:2 | divider:yes | divider_color:rose | balance:no | start:continuous}');
+  assert.match(breakLabel(b), /rose line between · each column filled in turn · landscape$/);
 });
