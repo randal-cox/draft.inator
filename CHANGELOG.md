@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A figure's tag stays as you typed it** (Randal, 2 Jan 2027: "Keep it as typed"). Saving a figure used to tidy the
+  spaces around `|` and put quotes around a web address, also in parts nobody had changed. Now only the option you
+  change is rewritten. The test that should have caught this never ran; it does now (#188). Tests:
+  `test/figure.test.js` and `test/js-figures.test.js`.
 - **`{heading}`: a running head that follows the headings** (Randal, 1 Jan 2027). In a header or footer, it says the first
   heading that starts on the page, or else the one before it, so a long article with no section breaks can say where the
   reader is. It counts `##` headings and above (the document's section level). In Document settings, Page, it is the
