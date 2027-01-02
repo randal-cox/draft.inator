@@ -15,7 +15,7 @@
 // way to typing every few milliseconds, and stops when a newer run starts. No inline styles (the page sizes are rules
 // of an adopted stylesheet), no inline handlers. Plain browser JavaScript; the arithmetic is pages.js's, tested in Node.
 
-import { pageNumbers, slotTexts, slotsOff, inheritSlots, sectionOrientations, pageValues, fillTemplate, SLOTS } from './pages.js';
+import { pageNumbers, slotTexts, slotsOff, inheritSlots, sectionOrientations, runningHeadings, pageValues, fillTemplate, SLOTS } from './pages.js';
 import { SERIF, shortPageCSS, turnedSetup, figureMost } from './print.js';
 
 /**
@@ -450,6 +450,9 @@ export async function paginate({ html, into, settings, setup = null, ctx = {}, a
 
   // The furniture: each page's six slots, and its name for a screen reader.
   const numbers = pageNumbers(pages.map(p => [p.section, ...[...p.present].filter(x => x !== p.section)]), settings);
+  // {heading}: the headings that start on each page, down to the sections' level.
+  const heads = runningHeadings(pages.map(p => [...p.body.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(h => +h.tagName[1] <= level).map(h => h.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean)));
+  numbers.forEach((n, i) => { n.heading = pages[i].heading = heads[i]; });
   const shared = { ...ctx, sections };
   pages.forEach((p, i) => {
     p.slots = slotTexts(i, numbers[i], shared, settings, { blank: p.blank });

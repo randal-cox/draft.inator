@@ -320,6 +320,7 @@ lower left, center, and right. Each is a short template; its tokens:
 | `{page}` | This page's number; empty before numbering starts |
 | `{pages}` | The last page's number, counting without restarts (start − 1 + the pages from where numbering starts) |
 | `{section}` | The title of this page's section: its first heading at `numbering.section_level` (`##`), else its first heading |
+| `{heading}` | The first heading that starts on this page, or else the last one before it: headings at `numbering.section_level` (`##`) and above. In the drawn pages (the editor's Pages and Print); empty in `printHTML`'s CSS |
 | `{section-page}`, `{section-pages}` | This page's place in its section, from 1, and how many pages the section has |
 | `{title}` | The document's title: the front matter's `title`, else the first heading |
 | `{date}` | The front matter's `date` (an ISO date written out long, in the reader's locale), else today's |
