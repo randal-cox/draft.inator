@@ -515,6 +515,12 @@ not in the preview a reader sees, not in print, not in an HTML export.
   **Copy report** puts them on the clipboard, for an email.
 - **Right-click** (or Shift+F10) on selected words for **Comment…**, or inside highlighted words for **Open comment
   thread**.
+- **To suggest other words,** select the ones you would change and choose **Insert → Suggest a change…**. Edit them in
+  the box, or clear it to suggest taking them out, and say why if you like. The article stays as it is. The preview
+  strikes out the old words and shows the new ones beside them, for you and the other writers only.
+- **To decide on a suggestion,** click it. **Accept** puts the new words in the article, and **Reject** leaves it alone.
+  **Tools → Comments… → Go through them** takes them one at a time. If the words have changed since the suggestion was
+  made, you're told and asked again. Undo takes back an accepted one.
 - **Resolved comments are hidden** unless View → **Show resolved comments** is on. To read the preview with no
   highlights at all, turn off View → **Show comments in preview**, or choose **Print**.
 - **In Web,** rest the pointer on highlighted words, or move to them with Tab, and the comment shows. Click the words, or
@@ -861,7 +867,7 @@ Two ways, both kept as plain Markdown:
   text (⌘⇧V) pastes them plain to begin with.
 
 If the Doc has **suggested edits**, you're asked first: **Accept all**, **Reject all**, or (where the editor keeps
-comments) **Keep as comments**. Nothing is accepted for you. Then **Review the import** shows what it could only
+comments) **Keep as suggestions**, to accept or reject one by one here. Nothing is accepted for you. Then **Review the import** shows what it could only
 guess at: paragraphs with a border round them, or tables of one cell, may be **boxes**, and probable captions as
 above. Boxes that look alike are asked about **once**: one example, "12 like this", and a choice for all of them (Make
 boxes, Keep tables, or Leave as paragraphs, in the Doc's look, a preset's, or a box style you name); **Choose one by

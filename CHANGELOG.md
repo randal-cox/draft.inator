@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Suggested changes.** Insert → **Suggest a change…** proposes other words for the selected ones, with a reason if you
+  like. Someone else chooses **Accept** or **Reject**, one at a time or going through them all. The article keeps its own
+  words until then, and nothing published holds a suggestion. Undo takes back an accepted one.
+- **Word and Google Docs suggestions come in as suggestions** (**Keep as suggestions**, which was Keep as comments), each
+  with who made it and when.
+- For apps: suggestions are kept in the comment threads (`suggest`), with no new tag, so an app that already leaves out
+  comments needs no change. `suggest.js` reads, adds, accepts, and rejects them. Word import's new option is
+  `suggestions: 'keep'`; `'comments'` still works.
 - **Draft.inator's addresses have changed,** because Randal's GitHub name has (2 Jan 2027). The website is now at
   https://evilgeniusofevil.github.io/draft.inator/, and the old one doesn't forward. Links to the repository on GitHub
   still work, and now name the new address. Nothing in a page or an app changes.

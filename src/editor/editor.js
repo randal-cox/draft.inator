@@ -69,9 +69,10 @@ import { revealsToCheck, hostFindings, accessRevision } from './reveals.js';
 import { readSensitive, sensitiveFindings, holdsSensitive } from './sensitive.js';
 import { anonymityCopies, anonymityStatus, checkCopy, findingId, readOks, setOks, putOks } from './anonymity.js';
 import { hasComments, stripComments, blankComments, commentPlaceholders, commentMarkHTML, assertNoComments, splitStore, findComments,
-  addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary } from './comments.js';
+  addComment, replyTo, setResolved, deleteThread, setTag, countText, quoteOf, threadSummary, writeStore, decidedAs, messagePlain } from './comments.js';
 import { stackNotes, shownIds, noteNode, notePages, notePrintCSS, notedCSS, frameSheets, unframeSheets, linesNode, drawLines, linePath, NOTES_SHARE } from './comment-notes.js';
-import { openNewComment, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments, PAGE_COMMENT_CSS } from './comments-dialog.js';
+import { addSuggestion, acceptSuggestion, rejectSuggestion, narrowSuggestion, suggestRange } from './suggest.js';
+import { openNewComment, openSuggest, openThread, openCommentsList, openCommentWalk, drawCommentMarks, unmarkComments, PAGE_COMMENT_CSS } from './comments-dialog.js';
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
@@ -765,6 +766,7 @@ export function mountEditor(root, options = {}) {
     // Insert → Comment… (a speech bubble), Tools → Comments… (two), and a thread's Mark urgent (a flag).
     comment: 'M4 5h16v11H10l-4 3.5V16H4zM8 9.5h8M8 12.5h5',
     comments: 'M3 4h12v8H8l-3 2.5V12H3zM18 8h3v9h-2v2.5L16 17H9v-2',
+    suggest: 'M4 5h16v11H10l-4 3.5V16H4zM8 10.5h8M13.5 8l2.5 2.5-2.5 2.5',
     flag: 'M6 21V4M6 4h11l-2.5 4L17 12H6',
     // The context menu's own (it shares the Edit menu's for Cut, Copy, Paste, and Find): a cross, and four arrows.
     remove: 'M6 6l12 12M18 6 6 18',
@@ -982,7 +984,7 @@ export function mountEditor(root, options = {}) {
       (VERS.on || typeof TOOLS.authorship === 'function') && TOOLS.authorship && mi('who-wrote-what', 'Who wrote what'), sep(),
       cuesItem, summaryItem, revealsItem, sep(),
       ...TOOLS.items.map(t => mi('tool-' + t.id, t.label))]]
-  ].map(([name, list]) => [name, COMMENT_ONLY && name === 'Insert' ? list.filter(x => x && x.dataset?.cmd === 'comment') : list])
+  ].map(([name, list]) => [name, COMMENT_ONLY && name === 'Insert' ? list.filter(x => x && ['comment', 'suggest'].includes(x.dataset?.cmd)) : list])
     .filter(([name]) => !(COMMENT_ONLY && name === 'Format'))
     .map(([name, list]) => [name, tidySeparators(list.filter(Boolean).filter(x => !INSERT_OFF.has(x.dataset?.cmd)))]).filter(([, list]) => list.length)
     .sort(([a], [b]) => MENUBAR_ORDER.indexOf(a) - MENUBAR_ORDER.indexOf(b));
@@ -1457,6 +1459,7 @@ export function mountEditor(root, options = {}) {
   // box and Tidy view, so they are never edited by hand there (Randal, 25 Dec 2026): the comment dialogs change them.
   // They go back on, byte for byte, wherever the whole text is read (Save, editor.text, versions, merges).
   let commentStore = '';
+  let accepted = [];   // suggestions accepted since the page opened, for Undo (followUndo)
   const full = () => source.value + commentStore;
   const whole = () => frontMatter + full();
 
@@ -2271,20 +2274,20 @@ export function mountEditor(root, options = {}) {
         : x.kind === 'delete' ? `deletes ${q(x.was)}` : `replaces ${q(x.was)} with ${q(x.text)}`);
       const acceptB = el('button', { type: 'button', class: 'di-quiet', text: 'Accept all' });
       const rejectB = el('button', { type: 'button', class: 'di-quiet', text: 'Reject all' });
-      const commentB = canComment ? el('button', { type: 'button', class: 'di-quiet', text: 'Keep as comments' }) : null;
+      const commentB = canComment ? el('button', { type: 'button', class: 'di-quiet', text: 'Keep as suggestions' }) : null;
       const cancelB = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
       const n = list.length;
       const ask = el('dialog', { class: 'di-dialog di-ask di-suggest', 'aria-labelledby': 'di-suggest-title', 'aria-describedby': 'di-suggest-intro' }, [
         el('h2', { id: 'di-suggest-title', text: `Suggested changes in ${name}` }),
-        el('p', { id: 'di-suggest-intro', text: `It has ${n} suggested change${n === 1 ? '' : 's'}, by ${people.join(', ')}, not yet accepted in the file. Accept all puts ${n === 1 ? 'it' : 'them'} in the text; Reject all brings in the text as it was before ${n === 1 ? 'it' : 'them'}${canComment ? `; Keep as comments brings in the text as it was, with each suggestion a comment on its place` : ''}.` }),
+        el('p', { id: 'di-suggest-intro', text: `It has ${n} suggested change${n === 1 ? '' : 's'}, by ${people.join(', ')}, not yet accepted in the file. Accept all puts ${n === 1 ? 'it' : 'them'} in the text; Reject all brings in the text as it was before ${n === 1 ? 'it' : 'them'}${canComment ? `; Keep as suggestions brings in the text as it was, with each suggestion marked in its place, to accept or reject here` : ''}.` }),
         el('ul', { class: 'di-suggest-list' }, list.slice(0, 40).map(x => el('li', {}, [el('strong', { text: x.by }), document.createTextNode(' ' + said(x))]))),
         n > 40 ? el('p', { class: 'hint', text: `… and ${n - 40} more.` }) : null,
-        canComment ? null : el('p', { class: 'hint', text: 'This editor doesn\'t keep comments in the text, so they can\'t be kept as comments here.' }),
+        canComment ? null : el('p', { class: 'hint', text: 'This editor doesn\'t keep comments in the text, so they can\'t be kept as suggestions here.' }),
         el('div', { class: 'di-actions' }, [cancelB, commentB, rejectB, acceptB].filter(Boolean))]);
       const done = v => { ask.close(); ask.remove(); resolve(v); };
       acceptB.addEventListener('click', () => done('accept'));
       rejectB.addEventListener('click', () => done('reject'));
-      commentB?.addEventListener('click', () => done('comments'));
+      commentB?.addEventListener('click', () => done('keep'));
       cancelB.addEventListener('click', () => done(null));
       ask.addEventListener('cancel', e => { e.preventDefault(); done(null); });
       root.append(ask); ask.showModal(); (commentB || rejectB).focus();
@@ -3250,6 +3253,7 @@ export function mountEditor(root, options = {}) {
     resolve: (id, on, name) => commentEdit(t => setResolved(t, id, on, { by: commenter(name) })),
     remove: id => commentEdit(t => deleteThread(t, id)),
     tag: (id, tag, on) => commentEdit(t => setTag(t, id, tag, on)),
+    ...(COMMENT_ONLY ? {} : { accept: acceptChange, reject: (id, name) => commentEdit(t => rejectSuggestion(t, id, { by: commenter(name) })) }),
     person: personFor, icon, writingBox,
     goTo: id => {
       const a = findComments(full()).anchors.find(x => x.id === id);
@@ -3276,9 +3280,41 @@ export function mountEditor(root, options = {}) {
     openNewComment({ ...commentBridge(), quote: quote.length > 160 ? quote.slice(0, 159) + '…' : quote,
       add: (words, name, tags) => commentEdit(t => addComment(t, { start: a, end: z, by: commenter(name), text: words, tags })) });
   }
+  // Insert → Suggest a change…: other words for the selected ones, kept with the comments until someone accepts them.
+  function newSuggestion() {
+    if (!COMMENTS_ON) return;
+    const r = suggestRange(source.value, source.selectionStart, source.selectionEnd);
+    if (r.error) { announce(r.error); return; }
+    openSuggest({ ...commentBridge(), was: r.was,
+      add: (to, why, name) => commentEdit(t => addSuggestion(t, { ...narrowSuggestion(t, { start: r.start, end: r.end, to }), by: commenter(name), why })) });
+  }
+  // Accepting puts words in the text, which Undo takes back; the thread is kept apart from the text, so it follows:
+  // with the article exactly as it was before, the suggestion is open again, and exactly as it was after, accepted.
+  function acceptChange(id, name, force) {
+    const before = { body: source.value, thread: threadsNow().find(t => t.id === id)?.data };
+    const by = commenter(name), tried = acceptSuggestion(full(), id, { by, force });
+    if (tried.error) return tried;
+    // The browser keeps the change for Undo only where the text box can have the keyboard, and an open dialog takes it:
+    // those are put aside for the moment. (Tidy view has an Undo of its own.)
+    const shown = source.tidy ? [] : [...root.querySelectorAll('dialog[open]')];
+    for (const d of [...shown].reverse()) d.close();
+    const r = commentEdit(t => acceptSuggestion(t, id, { by, force }));
+    for (const d of shown) d.showModal();
+    if (!r.error) accepted = [...accepted.slice(-49), { id, before, after: { body: source.value, thread: threadsNow().find(t => t.id === id)?.data } }];
+    return r;
+  }
+  function followUndo() {
+    for (const a of accepted) for (const [to, from] of [[a.before, a.after], [a.after, a.before]]) {
+      if (source.value !== to.body) continue;
+      const data = findComments(full()).store?.data;
+      if (!data?.[a.id] || JSON.stringify(data[a.id]) !== JSON.stringify(from.thread)) continue;
+      commentStore = splitStore(writeStore(full(), { ...data, [a.id]: to.thread })).store;
+    }
+  }
   const openComment = id => openThread(commentBridge(), id);
   const openComments = () => openCommentsList(commentBridge());
   // Tidy view: each anchor a chip; the commented words underlined and tinted (overlaps go deeper).
+  const cap = s => s[0].toUpperCase() + s.slice(1), short = s => { const w = messagePlain(s) || s.trim(); return `“${w.length > 28 ? w.slice(0, 27).trimEnd() + '…' : w}”`; };
   function commentChips(text) {
     if (!COMMENTS_ON || !hasComments(text)) return [];
     const { anchors, threads } = findComments(text + commentStore), out = [];
@@ -3287,14 +3323,15 @@ export function mountEditor(root, options = {}) {
       const t = threads.find(x => x.id === a.id), n = t ? t.messages.length : 0;
       // A resolved thread's chips, with Show resolved comments off: very muted (still chips, so the tag stays whole).
       const hidden = t && !t.open && !showResolved;
-      const words = (t ? (t.open ? `Comment${n > 1 ? ' · ' + n : ''}` : 'Resolved') : 'Comment ?') + (t?.urgent && t.open ? ' ⚑' : '');
+      const sg = t?.suggest, name = sg ? 'Suggestion' : 'Comment';
+      const words = (t ? (t.open ? `${name}${n > 1 ? ' · ' + n : ''}` : cap(decidedAs(t))) : 'Comment ?') + (sg && t.open && a.point ? `: + ${short(sg.text)}` : '') + (t?.urgent && t.open ? ' ⚑' : '');
       const about = t && t.messages.length ? threadSummary(t, 80) : 'no thread found';
       out.push({ from: a.open.start, to: a.open.end, kind: hidden ? 'comment-hidden' : t && !t.open ? 'comment-resolved' : 'comment', text: hidden ? '✓' : words,
         explain: explainComment({ thread: t || null, point: a.point && !a.unclosed, unclosed: !!a.unclosed, id: a.id }),
-        title: `${a.point ? 'A comment at a point' : a.unclosed ? 'A comment with no end' : 'The start of a comment'} (${a.id}${t?.urgent ? ', urgent' : ''}): ${about}. Click, or press Enter just before it, to open it.` });
-      if (a.close) out.push({ from: a.close.start, to: a.close.end, kind: hidden ? 'comment-hidden' : 'comment-end', text: hidden ? '·' : 'end',
+        title: `${sg ? 'A suggested change' : a.point ? 'A comment at a point' : a.unclosed ? 'A comment with no end' : 'The start of a comment'} (${a.id}${t?.urgent ? ', urgent' : ''}): ${about}. Click, or press Enter just before it, to open it.` });
+      if (a.close) out.push({ from: a.close.start, to: a.close.end, kind: hidden ? 'comment-hidden' : 'comment-end', text: hidden ? '·' : sg && t.open ? (sg.text ? `→ ${short(sg.text)}` : '→ nothing') : 'end',
         explain: explainComment({ thread: t || null, end: true, id: a.id }),
-        title: `The end of the comment ${a.id}. Click, or press Enter just before it, to open it.` });
+        title: `The end of the ${sg ? 'suggestion' : 'comment'} ${a.id}. Click, or press Enter just before it, to open it.` });
     }
     return out;
   }
@@ -3304,14 +3341,14 @@ export function mountEditor(root, options = {}) {
     return anchors.filter(a => !a.point && a.inner.end <= text.length && a.inner.end > a.inner.start).map(a => {
       const t = threads.find(x => x.id === a.id);
       if (t && !t.open && !showResolved) return null;
-      return { from: a.inner.start, to: a.inner.end, class: 'di-tidy-cm' + (t && !t.open ? ' di-tidy-cm-resolved' : ''), title: t ? threadSummary(t, 100) : 'A comment' };
+      return { from: a.inner.start, to: a.inner.end, class: 'di-tidy-cm' + (t?.open && t.suggest ? ' di-tidy-sg' : '') + (t && !t.open ? ' di-tidy-cm-resolved' : ''), title: t ? threadSummary(t, 100) : 'A comment' };
     }).filter(Boolean);
   }
   function drawComments() {
     if (!COMMENTS_ON) { commentCount.hidden = true; return; }
     const threads = hasComments(full()) ? threadsNow() : [];
     // View → Show comments in preview off: no highlights at all, so the text reads clean.
-    if (marksShown()) drawCommentMarks(preview, threads, { showResolved }); else unmarkComments(preview);
+    if (marksShown()) drawCommentMarks(preview, threads, { showResolved, words: pageView === 'web' }); else unmarkComments(preview);
     if (printNotesItem) printNotesItem.hidden = !threads.length;
     hideHover();
     commentCount.hidden = !threads.length;
@@ -3331,7 +3368,7 @@ export function mountEditor(root, options = {}) {
   });
   preview.addEventListener('click', e => { const id = commentHit(e); if (id && !window.getSelection()?.toString()) { e.preventDefault(); openComment(id); } });
   preview.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const id = commentHit(e); if (id) { e.preventDefault(); openComment(id); } });
-  if (COMMENTS_ON) Object.assign(COMMANDS, { comment: newComment, comments: openComments });
+  if (COMMENTS_ON) Object.assign(COMMANDS, { comment: newComment, suggest: newSuggestion, comments: openComments });
   // ⌘⌥M (Ctrl+Alt+M): a comment on the selection, from anywhere in the editor. ⌘M is Equation…; AltGr (which some
   // keyboards report as Ctrl+Alt) is left alone, so it still types its character.
   if (COMMENTS_ON) root.addEventListener('keydown', e => {
@@ -4480,6 +4517,7 @@ export function mountEditor(root, options = {}) {
   };
   if (COMMENTS_ON) {
     contextItems.add({ id: 'comment', label: 'Comment…', icon: 'comment', key: MAC ? '⌘⌥M' : 'Ctrl+Alt+M', when: ctx => ctx.kind === 'selection', run: () => newComment() });
+    contextItems.add({ id: 'suggest', label: 'Suggest a change…', icon: 'suggest', when: ctx => ctx.kind === 'selection', run: () => newSuggestion() });
     contextItems.add({ id: 'comment-thread', label: 'Open comment thread', icon: 'comments', when: ctx => ctx.kind !== 'chip' && !!commentIn(ctx.selection.start, ctx.selection.end),
       run: ctx => { const id = commentIn(ctx.selection.start, ctx.selection.end); if (id) openComment(id); } });
   }
@@ -6195,6 +6233,7 @@ export function mountEditor(root, options = {}) {
   // `e`: the text pane's 'input' event, or why it changed ('details').
   function changed(e) {
     const input = e && typeof e === 'object' && e.type === 'input';
+    if (accepted.length) followUndo();
     feed.changed(typeof e === 'string' ? e : cause || (input ? inputSource(e.inputType) : 'typing'));
     const before = lastWhole; lastWhole = whole();
     if (arriving && input) {   // a paste or drop has landed: where did its words go?

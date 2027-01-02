@@ -30,13 +30,14 @@ const importSample = sample === 'import';
 // page details itself, so the other samples are the text alone.
 const withDetails = sample === 'details';
 const bodyOnly = !withDetails;
-const FILES = { import: 'sample-import.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', private: 'sample-private.md', comments: 'sample-comments.md', access: 'sample-access.md', spaces: 'sample-spaces.md', links: 'sample-links.md', anonymity: 'sample-anonymity.md' };
+const FILES = { import: 'sample-import.md', suggest: 'sample-suggest.md', equations: 'sample-equations.md', members: 'sample-members.md', boxes: 'sample-boxes.md', figures: 'sample-figures.md', pages: 'sample-pages.md', columns: 'sample-columns.md', align: 'sample-align.md', 'cite-quotes': 'sample-cite-quotes.md', private: 'sample-private.md', comments: 'sample-comments.md', access: 'sample-access.md', spaces: 'sample-spaces.md', links: 'sample-links.md', anonymity: 'sample-anonymity.md' };
 // ?sample=links: links as chips, and the kinds left as text.
 // ?sample=spaces: typographic chips (spaces, no-break and thin spaces, line breaks with space after them, and hyphens).
 // ?sample=comments: a game module's room with comment threads by Mara Ellison, Jun Park, and Ada Quinn (overlapping
 // stretches, one inside a box, a point, and a resolved thread). The writer here is Ada. ?mode=comment opens any
 // sample comment-only: the text is read only, and comments can still be added, answered, and resolved.
-const commentSample = sample === 'comments';
+// ?sample=suggest: the same people's suggested changes, to accept or reject (suggest.js).
+const commentSample = sample === 'comments' || sample === 'suggest';
 const fetchSample = async () => (await fetch(new URL(FILES[sample] || 'sample.md', import.meta.url))).text();
 
 // ?sample=history: the essay with a made-up history (history.js): versions by Mara Ellison, Jun Park, Ada Quinn, and
@@ -361,7 +362,7 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   // `licenses` adds the site's own wording to the Figure dialog's license menu, after the standard licenses.
   figures: { renderers: { wave, ...(hostCompact && { 'saved-wave': savedWave }) }, licenses: ['Used with permission'],
     ...(hostSaves && { savedSVG: f => keptDrawings.get(f.label) || null, keepSVG: async f => { keptDrawings.set(f.label, { svg: f.svg, valid: true }); } }) },
-  storageKey: historySample ? HISTORY_DRAFT : sample === 'access' ? 'draft-inator-editor-access' : sample === 'anonymity' ? 'draft-inator-editor-anonymity' : sample === 'private' ? 'draft-inator-editor-private' : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : sample === 'cite-quotes' ? 'draft-inator-editor-cite-quotes' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
+  storageKey: historySample ? HISTORY_DRAFT : sample === 'access' ? 'draft-inator-editor-access' : sample === 'anonymity' ? 'draft-inator-editor-anonymity' : sample === 'private' ? 'draft-inator-editor-private' : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : sample === 'cite-quotes' ? 'draft-inator-editor-cite-quotes' : sample === 'suggest' ? 'draft-inator-editor-suggest' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and math as chips (?tidy=off for the plain text box)
   math: { katex },   // LaTeX math as MathML; numbered equations and figures, and {ref …}   // formatted, with endnotes

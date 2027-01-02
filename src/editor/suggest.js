@@ -101,6 +101,28 @@ export function addSuggestion(text, { start, end, to, by, why = '', at, id }) {
   } catch (e) { return { error: e.message }; }
 }
 
+/**
+ * The smallest part of an edited passage that holds every change, so a sentence edited in one place is marked there and
+ * not from end to end: { start, end, to } for addSuggestion. It ends at spaces, and never inside a tag, code, or math.
+ * A passage with comments in it is left as it is.
+ */
+export function narrowSuggestion(text, { start, end, to }) {
+  text = String(text ?? ''); to = String(to ?? '').replace(/\r\n?/g, '\n');
+  const same = { start, end, to }, was = text.slice(start, end);
+  if (hasComments(was) || !was || !to || was === to) return same;
+  const most = Math.min(was.length, to.length);
+  let p = 0, q = 0;
+  while (p < most && was[p] === to[p]) p++;
+  const edge = (s, i) => i === 0 || i === s.length || /\s/.test(s[i - 1]);
+  while (p > 0 && !(edge(was, p) && edge(to, p))) p--;
+  while (q < most - p && was[was.length - 1 - q] === to[to.length - 1 - q]) q++;
+  const before = (s, i) => i === s.length || i === 0 || /\s/.test(s[i]) || /\s/.test(s[i - 1]);
+  while (q > 0 && !(before(was, was.length - q) && before(to, to.length - q))) q--;
+  const r = commentInsert(text, start + p, end - q, 'x');
+  if (r.error || r.start < start || r.end > end || r.start > start + p || r.end < end - q) return same;
+  return { start: r.start, end: r.end, to: to.slice(r.start - start, to.length - (end - r.end)) };
+}
+
 const pieces = s => s.match(/[\p{L}\p{M}\p{N}]+|\s+|[^\p{L}\p{M}\p{N}\s]/gu) || [];
 // `to`, with the tags that stood inside `was` put back beside the same words: a tag in words that are gone goes where
 // they were.

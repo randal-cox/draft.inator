@@ -1,6 +1,8 @@
 // Google Docs into draft: its .docx export (src/editor/docx.js), its HTML from the clipboard or Drive
 // (src/editor/gdocs-html.js), and what the import review proposes (src/editor/import-review.js). Every document here is
 // made up by tools/gdocs-fixture.js in Google's XML style; none comes from a real one.
+import { findSuggestions, acceptSuggestion } from '../src/editor/suggest.js';
+import { stripComments } from '../src/editor/comments.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -170,6 +172,12 @@ test('suggestions: listed, and never applied unasked; reject (the default), acce
   assert.match(kept.markdown, /The keeper \{comment id:gs1\}shouts\{comment end \| id:gs1\} the password\{comment point \| id:gs2\}\./);
   assert.match(kept.markdown, /"gs1": \{\n {4}"messages": \[\n {6}\{ "by": "Bo Rivet", "at": "2026-12-02T09:15:00Z", "text": "Suggested replacing this with “whispers”" \}/);
   assert.match(kept.markdown, /"text": "Suggested inserting “twice”"/);
+  // Kept as suggestions, to accept or reject here: the words each is for, as they stand in the Markdown.
+  const open = await load(bytes, { suggestions: 'keep', comments: 'threads' });
+  assert.deepEqual(findSuggestions(open.markdown).map(s => [s.kind, s.was, s.text.trim(), s.state, s.stale, s.by]), [['replace', 'shouts', 'whispers', 'open', false, 'Bo Rivet'], ['insert', '', 'twice', 'open', false, 'Bo Rivet']]);
+  let all = open.markdown;
+  for (const s of findSuggestions(all)) all = acceptSuggestion(all, s.id, { by: 'Ada Quill', at: '2027-01-02T10:00:00Z' }).text;
+  assert.equal(stripComments(all), stripComments((await load(bytes, { suggestions: 'accept', comments: 'threads' })).markdown));
   // Without comment threads, "comments" can't be kept: the text as it was.
   assert.match((await load(bytes, { suggestions: 'comments' })).markdown, /The keeper shouts the password\./);
   // A deletion alone.

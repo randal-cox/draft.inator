@@ -2043,9 +2043,17 @@ the store are in [the data contract](data-contract.md#comments-060)). Why it is 
   added at once are both kept, in time order. Anchors are atoms in the prose merge, so a comment in a paragraph
   someone else changed keeps its place.
 - **Comment-only mode** (`mode: 'comment'`): the text is read only (typing, pasting, block forms, Proofread, and
-  imports change nothing), the formatting and insert buttons go, and Insert holds Comment… alone. Commenting,
+  imports change nothing), the formatting and insert buttons go, and Insert holds only Comment… and Suggest a change…. Commenting,
   replying, resolving, and deleting threads work. The host's own changes (`editor.text`, `insert()`, merges) still go
   through. For a reviewer such as an editor doing a light pass.
+- **Suggested changes** (`suggest.js`; [the data contract](data-contract.md#suggested-changes-08-additive)): a comment
+  thread that also holds other words for its stretch. Insert → **Suggest a change…** (also on the context menu) opens the
+  selected words in a box to edit, with an optional reason; `narrowSuggestion` marks only the part that changed. The
+  preview strikes out the words that would go and shows the new ones after them, in Web only, since on a page they would
+  move the lines; Tidy view's chips say the new words. The thread dialog and the comments bar have **Accept** and
+  **Reject** in place of Resolve. Undo after accepting opens the suggestion again, and Redo accepts it. In
+  comment-only mode anyone can suggest, and nobody can decide. `demo/editor/?sample=suggest`;
+  `test/browser/suggest.check.cjs`.
 - **Undo** in the text undoes anchors, not messages: a thread whose anchors are undone shows in the list as having
   lost its words, to delete or keep.
 - Try it: `demo/editor/?sample=comments` (and `&mode=comment`); `test/browser/comments.check.cjs` checks it in

@@ -168,3 +168,13 @@ test('merging: both sides\' suggestions are kept, and accepted wins over rejecte
     assert.equal(C.stripComments(r.text), A.replace('lowest pews', 'front pews'));
   }
 });
+
+test('an edited passage is narrowed to what changed, at spaces and never inside a tag', () => {
+  const t = 'One two three four {cite doe-2021 | pages:4} five.\n', end = t.length - 1;
+  const narrow = to => { const r = S.narrowSuggestion(t, { start: 0, end, to }); assert.equal(t.slice(0, r.start) + r.to + t.slice(r.end), to + '\n'); return [t.slice(r.start, r.end), r.to]; };
+  assert.deepEqual(narrow('One two tres four {cite doe-2021 | pages:4} five.'), ['three', 'tres']);
+  assert.deepEqual(narrow('One two big three four {cite doe-2021 | pages:4} five.'), ['', 'big ']);
+  assert.deepEqual(narrow('One two four {cite doe-2021 | pages:4} five.'), ['three ', '']);
+  assert.deepEqual(narrow('One two three four {cite doe-2021 | pages:5} five.'), ['{cite doe-2021 | pages:4}', '{cite doe-2021 | pages:5}']);
+  assert.deepEqual(narrow('Uno two three four {cite doe-2021 | pages:4} cinco.'), ['One two three four {cite doe-2021 | pages:4} five.', 'Uno two three four {cite doe-2021 | pages:4} cinco.']);
+});

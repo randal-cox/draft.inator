@@ -157,6 +157,7 @@
    comments overlap. The words stay editable. */
 .di-tidy-cm { background: var(--di-comment, rgb(234 179 8 / .22)); border-bottom: 2px solid var(--di-comment-line, #b7791f); }
 .di-tidy-cm .di-tidy-cm { border-bottom-width: 4px; }
+.di-tidy-sg { text-decoration: line-through; }
 .di-tidy-cm-resolved { background: none; border-bottom: 2px dotted var(--di-muted); }
 .di-tidy-chip.di-tidy-comment, .di-tidy-chip.di-tidy-comment-resolved { background: var(--di-comment, rgb(234 179 8 / .22)); border-color: var(--di-comment-line, #b7791f); border-radius: 999px 999px 999px 2px; border-bottom-width: 1px; font-size: .8em; }
 .di-tidy-chip.di-tidy-comment-resolved { background: none; color: var(--di-muted); }

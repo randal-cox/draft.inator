@@ -907,6 +907,43 @@ The villagers leave salt on the bank.{comment point | id:r2d5}
   deleted is gone unless the other side added to it; resolving and reopening take the later change. Anchors merge as
   part of the prose (each tag one atom).
 
+#### Suggested changes (0.8, additive)
+
+Other words one person proposes for a stretch of text, for someone else to accept or reject. A suggestion is a comment
+thread that also holds `suggest`. There is no new tag:
+
+```
+Gray water laps the {comment id:k3x9}lowest{comment end | id:k3x9} pews.
+
+{comment threads}
+{
+  "k3x9": {
+    "messages": [
+      { "by": "Jun Park", "at": "2027-01-02T10:00:00Z", "text": "Plainer." }
+    ],
+    "suggest": { "was": "lowest", "text": "front" }
+  }
+}
+{comment end}
+```
+
+- **The article keeps its own words until a suggestion is accepted.** The proposed words are only in the store, so no
+  renderer, count, or older draft.inator can show them as the article's, and `stripComments` takes them out with the
+  rest. A host needs nothing new.
+- `was`: the words it was made for, as Markdown, with any comment tags left out; `""` for words to add at a point
+  (`{comment point | id:…}`). `text`: the words proposed, as Markdown; `""` to take the words out. Braces are escaped, as
+  everywhere in the store.
+- The first message says who suggested it, when, and why. Its `text` is `""` when no reason was given.
+- **Decided:** `suggest.accepted` or `suggest.rejected`, `{ by, at }`, and the thread's `resolved` says the same. Accepting
+  puts `text` in the stretch and changes nothing else in the prose; comment tags inside the stretch stay. Rejecting
+  changes no prose. A rejected suggestion can be reopened. An accepted one can't, since its words are in the text.
+- **Nothing guessed:** when the stretch no longer reads as `was`, accepting is refused until the person says to replace
+  the words that are there now. A change that would break a tag in the text is refused.
+- Keys this doesn't know in `suggest` are kept. A `suggest` without both strings is kept as written, and its thread is
+  an ordinary comment. An older draft.inator shows a suggestion as a comment, and keeps `suggest` as written.
+- **Merging:** each side's suggestions are kept. One decided on either side is decided; accepted on one side and
+  rejected on the other is accepted, since its words are in the text.
+
 #### People (added 25 Dec 2026)
 
 Who wrote each message, as the host knows them, so the editor can show a small picture beside each name. Nothing
@@ -1610,6 +1647,8 @@ problems.
 - 0.7.5: the Figure block keeps a tag's spacing and quotes as typed (above). Nothing new to read or render.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
+- 0.8 (additive): suggested changes, `suggest` in a comment thread ([above](#suggested-changes-08-additive)). No new tag;
+  `stripComments` takes them out as it does any comment.
 
 ## Page setup in another app (0.7.5)
 

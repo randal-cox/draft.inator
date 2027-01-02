@@ -131,9 +131,10 @@ export function explainAccess({ terms = null, next = false, otherwise = false, e
 export function explainComment({ thread = null, point = false, unclosed = false, end = false, id = '' } = {}) {
   if (!thread) return sentence(`A comment${id ? ` (${id})` : ''} whose thread isn’t in this document`);
   const by = flat(thread.messages?.[0]?.by) || 'someone';
-  if (end) return `Ends the words ${by} commented on.`;
+  if (end) return thread.suggest ? `Ends the words ${by} suggested changing.` : `Ends the words ${by} commented on.`;
   const replies = Math.max(0, (thread.messages?.length || 0) - 1);
-  const head = `${thread.open === false ? 'Resolved comment' : 'Comment'}${point ? ' at a point' : ''} by ${by}`;
+  const sg = thread.suggest, was = sg && (sg.accepted ? 'Accepted' : sg.rejected ? 'Rejected' : thread.open === false ? 'Closed' : '');
+  const head = sg ? `${was ? was + ' suggestion' : 'Suggestion'} by ${by}` : `${thread.open === false ? 'Resolved comment' : 'Comment'}${point ? ' at a point' : ''} by ${by}`;
   return sentence([head, replies && plural(replies, 'reply', 'replies'), thread.urgent && thread.open !== false && 'urgent', unclosed && 'with no end line'].filter(Boolean).join(', '));
 }
 

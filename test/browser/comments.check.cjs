@@ -473,7 +473,7 @@ const SECRET = 'This sentence is for the referee';
     assert.equal(await page.locator('.di-row-format').isHidden(), true);
     await page.evaluate(() => { const s = document.querySelector('.di-source'); const at = s.value.indexOf('cold but shallow'); s.focus(); s.setSelectionRange(at, at + 16); });
     await menu(page, 'Insert').click();
-    assert.equal(await page.locator('.di-menubar .di-menu:not([hidden]) [role=menuitem]').count(), 1, 'Insert holds Comment… alone');
+    assert.equal(await page.locator('.di-menubar .di-menu:not([hidden]) [role=menuitem]').count(), 2, 'Insert holds Comment… and Suggest a change… alone');
     await page.locator('.di-menu [data-cmd=comment]').click();
     await page.locator('dialog.di-comment-new textarea').fill('How cold?');
     await page.locator('dialog.di-comment-new').getByRole('button', { name: 'Comment' }).click();
