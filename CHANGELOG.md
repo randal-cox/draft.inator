@@ -6,6 +6,10 @@
   tab of Document settings as a panel: paper, orientation, margins, and the six header and footer places. The app supplies
   the settings, the tokens, and the preview, and keeps Save and Print. Draft's own dialog is drawn by the same code and
   hasn't changed. See `docs/page-setup.md` and `demo/page-setup`. Tests: `page-panel.test.js`, `page-panel.check.cjs`.
+- **Fixed: an import changed the article even when the site couldn't keep the new works** (Randal, 1 Jan 2027). Import
+  citations and Save without importing now give the site the works first and wait for its answer. If it fails, the article
+  stays as it was, and the writer is told why and can try again. A host's `onRecords` is now called before the text
+  changes. Tests: `importer.test.js`, `import-staging.check.cjs`.
 - **A figure's tag stays as you typed it** (Randal, 2 Jan 2027: "Keep it as typed"). Saving a figure used to tidy the
   spaces around `|` and put quotes around a web address, also in parts nobody had changed. Now only the option you
   change is rewritten. The test that should have caught this never ran; it does now (#188). Tests:
