@@ -89,6 +89,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `done(text)` | Adds Done, to leave the editor |
 | `reset()` | Adds File → Start again from the sample, which loads the text it returns (no button in the head) |
 | `label` | The badge on the box ("Editing") |
+| `textLabel` | The editable text's accessible name ("Notes"), in the text box and Tidy view; default "The article, in Markdown" |
 | `previewClass` | Your article class; your styles win over the editor's defaults |
 | `images` | `[{ label, path, url? }]`: images a figure can use. `url` if the path isn't where the browser finds it |
 | `publicFolder` | Where uploads are written in tags (default `/uploads`) |
@@ -100,7 +101,7 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `fullWindow` | Fill the window instead of a box |
 | `layout` | The first arrangement: `'split'` (default), `'stacked'`, `'write'`, or `'preview'`. A choice the writer made, remembered under `storageKey`, wins |
 | `layoutKeys` | `false` turns off the arrangement keys (⌘\ and ⌥⌘1 to ⌥⌘4), for a host that uses them itself; View → Arrangement then shows no keys. Default on |
-| `math` | `{ katex, macros?, refNames? }`: maths, numbering, and cross-references (see Equations and cross-references) |
+| `math` | `{ katex, macros?, refNames? }`: math, numbering, and cross-references (see Equations and cross-references) |
 | `tidy` | `{ codemirror }`: Tidy view (see Tidy view) |
 | `blocks` | Only these blocks, such as `['citation']`. Default: every block the page loaded. Others get no button, and their tags stay as text |
 | `importer` | Turns on Import citations: `{ process, describe?, onRecords?, siteCache?, recordId? }` (see Importing citations) |
@@ -112,11 +113,13 @@ const editor = mountEditor(document.querySelector('#edit-here'), {
 | `slug` | The page's slug, so it isn't counted among its collection's other entries |
 | `bodyOnly` | Body-only mode, whatever `collection` or `fields` say: the text box holds the whole text given, and nothing is split off (see API for hosts) |
 | `header` | An element of your own, shown above the toolbar and text (above Details, if there is one) (see API for hosts) |
-| `toolbarStore` | Where a writer's own toolbar layout (View → Toolbar → Customize…) is kept: `{ get(), set(layout \| null) }`. Default: this browser's `localStorage`, one layout per person (see Commands and the toolbar) |
+| `toolbarStore` | Where a writer's own toolbar layout (View → Customize toolbar…) is kept: `{ get(), set(layout \| null) }`. Default: this browser's `localStorage`, one layout per person (see Commands and the toolbar) |
+| `toolbarRows` | `{ format?, insert?, view? }`: `false` leaves that row of buttons out (not drawn, not in Customize…; its commands stay in their menu). Default: all three (see Commands and the toolbar) |
 | `file` | Which items the File menu has: `{ new, open, importFile, importCitations, save, saveVersion, versions, settings, export, print }`, each `true`, `false`, or your own function (see The File menu). Default: what the editor can do on its own, with the options given |
 | `meter` | The limit meter, a thin bar between the menus and the text, shown when the document has a limit (see The limit meter). `false` hides it; the status line still shows the word limit. Default `true` |
 | `tools` | Which items the Tools menu has: `{ count, compare, authorship, cues, items }`. `count` (Count…; `wordCount`, its first name, still works) is `true` (the default), `false`, or your own function; `items` are your own tools, `[{ id, label, run(editor) }]`, after the editor's. `tools: false` takes the menu out (see The Tools menu) |
 | `openFiles` | `false` takes Import a file out of File. The older name for `file: { importFile: false }`, still read |
+| `import` | `{ sources: [{ id, label, pick(editor) }] }`: the host's own places to import from, such as Google Docs… with its own sign-in; each is a File item after Import a file…, and what `pick` returns (`{ name, docx }`, `{ name, html }`, `{ name, markdown }`, or `null`) is brought in as a file is. See [Importing from Google Docs](import-google-docs.md) |
 | `document` | The article's own document settings, for a body-only host that keeps them with the page (see Document settings). With the Details panel, the front matter's `document:` key wins over it |
 | `documentDefaults` | The site's document settings, merged over `window.DRAFT_DOCUMENT` (this wins, key by key) |
 | `documentDialog` | `{ applyLabel }`: the words on File → Document settings…'s button. Default "Save" with the Details panel (the editor writes the front matter itself) and "Apply" in body-only mode (the settings go to you, and are stored with your own Save) |
@@ -133,7 +136,7 @@ draft.inator never decides where text goes.
 
 
 **Your Markdown renderer must escape.** draft.inator hands the article to the renderer you pass as `render`. marked,
-which the demos use, doesn't sanitise: it leaves a picture's description unescaped (`![x" onerror="…"](a.png)` becomes a
+which the demos use, doesn't sanitize: it leaves a picture's description unescaped (`![x" onerror="…"](a.png)` becomes a
 real attribute) and passes `javascript:` addresses through. The demos' renderer (`demo/editor/setup.mjs`) shows the
 overrides: raw HTML shown as text, links and pictures limited to safe addresses, descriptions and titles escaped. A
 strict Content Security Policy stops inline handlers from running either way, but the markup should be right.
@@ -142,7 +145,7 @@ strict Content Security Policy stops inline handlers from running either way, bu
 
 What File holds is the host's decision (Randal, 24 Dec 2026): a CMS may export and print its own way, or not at all,
 and only a host with a list of documents can offer Open…. The `file` option says which items exist. An item turned
-off is **absent, not greyed**. Each key is `true` (the editor's own), `false` (absent), or a function of yours, which
+off is **absent, not grayed**. Each key is `true` (the editor's own), `false` (absent), or a function of yours, which
 the item calls with the editor (what `mountEditor` returns) after any typing still waiting is sent.
 
 ```js
@@ -162,10 +165,12 @@ mountEditor(el, {
 | `new` | New | Absent; your function shows it | The editor has nowhere of its own to put a new document. `true` alone shows nothing. No shortcut: browsers keep ⌘N |
 | `open` | Open… | Absent; your function shows it | Opens *another* document from your list (cms.inator's entries). `true` alone shows nothing. ⌘O stays the browser's |
 | `importFile` | Import a file… | On | Brings a Word, Markdown, or text file into *this* article (replacing it or at the cursor). It was "Open a file…" until 24 Dec 2026; the command and its `'open-file'` events are unchanged. `openFiles: false` still turns it off; `file.importFile` wins when both are given |
-| `importCitations` | Import citations… | On with `importer`; greyed with `showImport` alone | As before. `false` takes it out; `true` without an importer shows it greyed |
+| `import.sources` (not under `file`) | The host's own (Google Docs…) | Off | After Import a file…: each source's `pick(editor)` gives a `.docx`, Google Docs' HTML, or Markdown, brought in as a file is ([Importing from Google Docs](import-google-docs.md#a-hosts-own-google-docs-source)) |
+| `importCitations` | Import citations… | On with `importer`; grayed with `showImport` alone | As before. `false` takes it out; `true` without an importer shows it grayed |
 | `save` | Save (⌘S, Ctrl+S) | On when you pass `save(text)`, or versions are on | Does exactly what the Save button does: your `save`, then (with versions) a saved version once yours succeeds; with versions and no `save`, a saved version only. `false` takes it out of File, takes the head's Save button away too, and leaves ⌘S to your page and the browser (for a host with its own Save that also covers its fields: call `editor.saveVersion()` after yours succeeds). `true` can't add it without one of them |
 | `saveVersion` | Save a named version… | On with versions | Asks for a name, then makes a saved version with it (it doesn't call your `save`). `false` takes it out; a function of yours replaces it |
 | `revert` | Revert to last save, Revert to a named version ▸, and the head's Revert button | On with versions | Goes back to the last saved version, or to one of the five newest named ones (More… opens Versions…), asked first; what you had is kept as a version (`before-revert`) and the target restored as Restore does. With `save: false` and your own store, it goes back to the versions you saved (`editor.saveVersion()`). Absent without versions; `false` takes the items and the button out; a function of yours shows File → Revert… and the button, and replaces it. See [Revert](versions-and-save.md#revert) |
+| `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes…, in File and the head | Absent; your function shows them | 0.7.0. Done saves through Save's path, then calls your `close({ reason: 'done', text })`; Discard changes… asks, keeps a `before-discard` version, puts back the opening text, and calls `close({ reason: 'discard', text })`. Save stays, secondary. See [Done, Save, and Discard](versions-and-save.md#done-save-and-discard) |
 | `versions` | Versions… | On with versions | Opens the Versions panel. A function of yours wins, with or without versions: cms.inator opens its own History page, which restores whole files. `false` takes it out |
 | `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
 | `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
@@ -175,7 +180,7 @@ mountEditor(el, {
 **Export ▸ Markdown** downloads the text exactly as it stands, front matter included when the editor holds it, as
 `<slug>.md` (the `slug` option), or the title made into a file name, or `article.md`. **Export ▸ HTML** downloads one
 standalone file, `<slug>.html`: the article as the preview draws it (citations and endnotes formatted when the editor
-has the site's records, figures, tables, and maths as MathML), with a small stylesheet of its own and no scripts. An
+has the site's records, figures, tables, and math as MathML), with a small stylesheet of its own and no scripts. An
 image only this page can reach (an upload not yet saved, a site's sample image, any image on the same site) is put
 in the file as a `data:` address, so the file works anywhere; an image elsewhere is left at its full address (and
 needs the network). The file says when it was exported, in a `<meta>` and a line at the end. With versions on,
@@ -190,10 +195,10 @@ that wants PDFs without a dialog uses `printDocument` with headless Chrome (see 
 
 Downloads use a `Blob` and a temporary link, so a strict Content Security Policy is fine.
 
-**Print** (File, or ⌘P in the editor) prints the article on paper, as a paper (see Printing and PDF, below). The
-browser's own Print (its menu, or ⌘P with focus outside the editor) still prints the article alone, as the preview
-draws it, even in Write only: the editor's menus, text, and status line, and everything else on your page, are left
-out, and breaks are honoured. That fallback works by marking the elements from `<html>` down to the preview
+**Print** (File, or ⌘P in the editor, or with nothing focused when it is the page's only editor) prints the article on paper, as a paper (see Printing and PDF, below). The
+browser's own Print (its menu, or ⌘P with focus elsewhere on your page) still prints the article alone, as the preview
+draws it, even in Write only, Print, and Annotated: the editor's menus, text, and status line, and everything else on your page, are left
+out, and breaks are honored. That fallback works by marking the elements from `<html>` down to the preview
 (`di-print-path`) and hiding everything beside them in print (`editor.css`, "Print"). While the editor is hidden (the
 `hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose own layout
 clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that in its
@@ -202,6 +207,9 @@ print styles.
 ## Printing and PDF
 
 File → Print… (and ⌘P inside the editor) prints the formatted document itself, set as a paper, never the editor.
+Comments are never in it. File → Print with comments… is a separate item, shown when the page has comments, that prints
+the drawn pages at three quarters of their size with the comments in the right margin. It is offered only where the
+editor prints its own pages: not with a host's `print` function, `print.render`, or `print: { pages: false }`.
 The editor builds one HTML document for paper (`src/editor/print.js`), writes it into a hidden `<iframe>` of its own,
 and prints that frame: the editor's chrome, your page, its styles, and dark mode never reach the paper, and your page
 is untouched. The frame's stylesheet is adopted through the CSSOM (`adoptedStyleSheets`), not inlined, so a strict
@@ -209,22 +217,29 @@ is untouched. The frame's stylesheet is adopted through the CSSOM (`adoptedStyle
 pictures put in as `data:` addresses when only this page can see them), or, with `file: { print: { render } }`, the
 text rendered again through your renderer (for a host whose preview `render` draws nothing, `render: () => ''`).
 
+**WebKit ignores `@page { size }`** (Safari, 27.2): its print window's paper holds, upright unless the writer chooses
+otherwise. Drawn landscape pages are turned a quarter there to fill upright paper (`turnedPrintCSS`, print.js), by a
+container query on the paper's width, since `(orientation)` answers for the print frame. A browser that honors the size
+never turns them. What CSS can't mend is said before printing, in WebKit only and once for each size (`askPaper`,
+`paperToChoose`): a paper other than the locale's Letter or A4, and Landscape where the text flows onto the paper
+(`print.render`, or `print: { pages: false }`). Otherwise a landscape page prints as drawn pages from every view there.
+
 What prints, and how:
 
 | | On paper |
 |---|---|
 | Text | A serif face already on the reader's system (`SERIF`: Iowan Old Style, Palatino, Charter, Cambria, Noto Serif, DejaVu Serif, Georgia; nothing is fetched), 11 pt on 1.4, justified and hyphenated in the document's language (`justify: false` for ragged right), paragraphs indented after the first, widows and orphans of 3 |
-| Page | `@page` size and margins: the document's `page.size` and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure |
+| Page | `@page` size and margins: the document's `page.size` (with `page.width` and `page.height` when it is `custom`), `page.orientation`, and `page.margin.*` ([document settings, "Page"](document-settings.md#page)) where they say more than `auto` and the paper's own, then `page: { size, margin }` from the print option (`'A4'`, `'Letter'`, `'Legal'`, `'A5'`, or `'custom'` with a `width` and a `height`; one CSS length or `{ top, right, bottom, left }`), then the locale (Letter in the US, Canada, and the others that use it; A4 elsewhere). Margins 25 mm by 30 mm on A4, 1 in by 1.25 in on Letter, for a readable measure; an inch on a custom paper, less on a small one. On a short page (A5 on its side), pictures are at most four fifths of the text's height |
 | Headers and footers | The six slots of the document's settings (`page.header.*`, `page.footer.*`) as `@page` margin boxes (Chromium 131 and later): by default the title, shortened, at the upper right from page 2, and the page number centered at the foot. `{page}` and `{pages}` are the page counters; a section's title and a section's own blocks by a named page per section. `pageNumbers: false` empties the numbers; `runningHead` (`false` or a string) is what `{title}` reads. When the document's headers, footers, or numbering are its own, or in Pages layout, the editor prints the drawn pages instead (below) |
-| Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honours), never split |
+| Headings | Kept with what follows (`break-after: avoid-page`, and a small keep-with-next box Chromium honors), never split |
 | Figures and tables | Never split (`break-inside: avoid`), captions inside them so they stay together; numbers in bold ("Figure 2."); a figure's credit on a line of its own. Tables as papers set them: rules above and below and under the header, no lines between columns, centered, the title above and the caption below at the table's width; a long table repeats its header on each page |
 | Equations | Centered, their numbers flush right |
 | Cross-references | As their numbers and words ("Figure 2", "Eq. 3"), as plain text |
 | Links | As their words. `urls: true` adds each web address after it |
 | Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
 | References | Hanging indents and no numbers; numbered for a numeric citation style (`citations.citationStyle` Vancouver, IEEE, AMA, Nature, …, or `referencesNumbered`) |
-| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `columns:N` prints in N columns. The on-screen markers are emptied, not drawn |
-| Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom colour); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
+| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `columns:N` prints in N columns, with its `gap:` and `divider:`. Safari ignores CSS columns on paper, so Print uses the drawn pages for an article with columns and sets them as a grid (`print-columns.js`); a downloaded page, or `pages: false`, printed from Safari has one column. The on-screen markers are emptied, not drawn |
+| Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom color); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
 | Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
 | Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
 
@@ -253,7 +268,7 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
   footers" option is the fallback, and so is headless Chrome's footer template (below).
 - **Balanced columns across a page break, and column spans**: a section with columns flows column by column and may
   leave the last page's columns uneven.
-- **Keeping a heading with its paragraph** is only nearly guaranteed: Chromium honours `break-after: avoid` within
+- **Keeping a heading with its paragraph** is only nearly guaranteed: Chromium honors `break-after: avoid` within
   limits, so the stylesheet also reserves a little room after each heading.
 
 **For hosts and servers: `printDocument`.** The same paper document without the editor, from the Markdown, pure (no
@@ -295,12 +310,12 @@ PDF this way and checks its pages, captions, and equation numbers.
 
 ## Pages layout
 
-View → Layout → **Pages** shows the preview as pages of the paper's size, as they print: the print stylesheet, the
+View → Layout → **Print** (called Pages until 0.7, and still `'pages'` in code) shows the preview as pages of the paper's size, as they print: the print stylesheet, the
 document's paper and margins, and its six header and footer slots, with page and column breaks, sections (on a new
 page, continuous, or on an odd or even page, with a blank page between when needed), and sections in columns. **Web**
 is the preview as before, flowing as a site shows it. Which one the editor starts with, and which it offers, is the
-app's choice, not the document's: `pageView: { default: 'web' | 'pages', offer: ['web', 'pages'] }` (a CMS: Web; a
-paper app such as docs.inator: Pages). The writer can switch; it's never saved in the page. `editor.pageView` reads and
+app's choice, not the document's: `pageView: { default: 'web' | 'pages' | 'annotated', offer: ['web', 'pages'] }` (a CMS: Web; a
+paper app such as docs.inator: Print). The writer can switch; it's never saved in the page. `editor.pageView` reads and
 sets it.
 
 Browsers don't show CSS paged media on screen, so `src/editor/paginate.js` lays the paper article into page boxes
@@ -318,29 +333,40 @@ follows it to the line that holds it, so to the right column and, for a paragrap
 right part, which is marked briefly; when that line is already in view (a whole page can be), it is marked without
 scrolling. Scrolling the pages to the part of a split paragraph brings that paragraph's start to the top of the text.
 
-A bar above the pages says how many there are, the paper, and the sections, with **Headers and footers…**, which opens
-Document settings at the Page tab; clicking a header or footer on a page opens the tab at that slot, for that page's
-section. The Page tab chooses headers, footers, and margins on a small page, to scale, and reveals the chosen one's
-editor beside it; **Edit for this section in the text** goes to (or writes) the section's block, for anything richer
-than text and tokens: a block whose first line starts with an image lays out as a masthead (an icon, a title, and a
-small line under it). Insert → Header or footer writes a block at the cursor. A section break's `first_page:`
-(`same`, `no_header`, or `blank`) and the document's "Section first pages" say what each section's first page carries.
-See [document settings, "Page"](document-settings.md#page).
+A line above the pages says how many there are, the paper, and the sections. In the [preview's bar](#the-previews-bar),
+**Page…** opens Document settings at the Page tab; clicking a
+header or footer on a page opens the tab at that slot, for that page's section. The Page tab chooses headers, footers,
+and margins on a small page, to scale, and reveals the chosen one's editor beside it; **Edit for this section in the
+text** goes to (or writes) the section's block, for anything richer than text and tokens: a block whose first line
+starts with an image lays out as a masthead (an icon, a title, and a small line under it). Insert → Header or footer
+writes a block at the cursor. A section break's `first_page:` (`same`, `no_header`, or `blank`) and the document's
+"Section first pages" say what each section's first page carries. See [document settings,
+"Page"](document-settings.md#page).
 
-**Print uses the drawn pages** when the layout is Pages, and whenever the document's headers, footers, or numbering
+**Annotated** (Randal, 1 Jan 2027: "Print, Web, Annotated … mostly for printing or just getting a big picture view") is
+the same pages, each made smaller on paper of its own size (`frameSheets` in `comment-notes.js`), bordered, with its
+comments in the margin that leaves and a line from each to its words. The notes and lines stand over the preview's pane,
+so they are in no export. In a small preview the notes take more of the paper, so they can be read; a page with more
+notes than it holds has longer paper on the screen, and on paper what doesn't fit follows on a page of its own. It comes
+with Print wherever comments are on; `pageView: { annotated: false }` leaves it out. **Print shows no comments at all,**
+since it is the page as it prints, and **Web** highlights them (View → Show comments in preview) and shows one while its
+words are pointed at or focused (WCAG 1.4.13: it can be moved onto, and Escape puts it away). Printing from Annotated
+prints it as it looks; every other view prints without comments.
+
+**Print uses the drawn pages** when the layout is Print or Annotated, and whenever the document's headers, footers, or numbering
 are its own or a section sets its own (`customPages`): File → Print… then prints the sheets themselves, one to a sheet
 of paper (`@page { margin: 0 }`), so Firefox and Safari, which draw no CSS margin boxes, print the same headers and
 footers, and restarts and section counts work. Otherwise it prints as before (above). `file: { print: { pages: false
 } }` always prints the CSS way. Safari prints the drawn pages as shown; printed the CSS way, it shows only its own
 header and footer (the page's title and address, the date, and "Page 1 of 3"), if the reader turns them on.
 
-Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; `{heading}`, the
+Not done yet: rulers; notes at the foot of their page; a section that changes paper size, orientation, or margins; `{heading}`, the
 latest heading on the page (Word's STYLEREF), as its own token; the page limit using the real page count in Pages.
 
 ## The Edit menu
 
 Edit sits between File and View, and is configured the same way (Randal, 24 Dec 2026): the `edit` option says which
-items exist; an item turned off is **absent, not greyed**; each key is `true` (the editor's own), `false`, or a function
+items exist; an item turned off is **absent, not grayed**; each key is `true` (the editor's own), `false`, or a function
 of yours, called with the editor. `edit: false` takes the whole menu away, and leaves ⌘F to the browser.
 
 ```js
@@ -387,13 +413,13 @@ is marked. In the plain text box the marks are drawn on a layer behind the text 
 stay crisp), in Tidy view by CodeMirror; a match inside a chip marks the whole chip, and one inside a table or figure
 card outlines the card. The preview marks the same matches in its words where the browser has the CSS Custom Highlight
 API (Chrome, Edge, Safari 17.2+, Firefox 140+), a text node at a time (so not across a link or emphasis, nor in what a
-marker draws). The colours are `--di-hit-bg`, `--di-hit-line`, `--di-hit-cur-bg`, `--di-hit-cur-line`, and
+marker draws). The colors are `--di-hit-bg`, `--di-hit-line`, `--di-hit-cur-bg`, `--di-hit-cur-line`, and
 `--di-hit-ink`, with light and dark values; the text on each keeps at least 4.5:1 contrast.
 
-- **Markers are never broken.** A match inside (or across the edge of) a citation or figure marker, maths, a
+- **Markers are never broken.** A match inside (or across the edge of) a citation or figure marker, math, a
   cross-reference, a break, or a wrapped table's `{table …}` or `{/table}` line is found, and the status line says where it is;
   Replace refuses it (edit the block with its form, ⌘E), and Replace all leaves it and says how many it left. A
-  replacement that would change a marker beside a match (a `$` that would pair with the maths after it) is refused as
+  replacement that would change a marker beside a match (a `$` that would pair with the math after it) is refused as
   a whole. In **Tidy view**, matches inside chips are found in the marker's text, and the status line says "inside a citation
   marker, shown as a chip"; a table shown as a card can be searched and replaced in.
 - **Regular expressions are checked and time-limited.** A pattern that isn't valid is said in the window (and not
@@ -426,11 +452,11 @@ off as the next menu took focus. `test/browser/focus-ring.check.cjs` checks it i
 | Keys | Does | Notes |
 |---|---|---|
 | ⌘S | Save | Only when File has Save (your `save`, or versions); anywhere in the editor (the text, Tidy view, the Details panel). Otherwise the browser's |
-| ⌘P | Print… (the article on paper) | Only when File has Print, and only inside the editor (the text, Tidy view, its dialogs); elsewhere the browser's, whose print the stylesheet limits to the preview |
+| ⌘P | Print… (the article on paper) | Only when File has Print, and only inside the editor (the text, Tidy view, its dialogs), or with nothing focused when it is the page's only editor; elsewhere the browser's, whose print the stylesheet limits to the preview |
 | ⌘B, ⌘I, ⌘K | Bold, italic, link | In the text |
 | ⌘E | Edit the block at the cursor | In the text |
-| ⌘M | Equation | With maths on |
-| ⌘⌥M (Ctrl+Alt+M) | Insert → Comment… | Anywhere in the editor, outside its dialogs. ⌘⌥M is also Google Docs' comment key. On a Mac it can be "minimise all" in some apps, not in browsers; on Windows, Ctrl+Alt is AltGr on some keyboards, so a key press reported as AltGr is left alone (it types its character). `comments: false` frees it |
+| ⌘M | Equation | With math on |
+| ⌘⌥M (Ctrl+Alt+M) | Insert → Comment… | Anywhere in the editor, outside its dialogs. ⌘⌥M is also Google Docs' comment key. On a Mac it can be "minimize all" in some apps, not in browsers; on Windows, Ctrl+Alt is AltGr on some keyboards, so a key press reported as AltGr is left alone (it types its character). `comments: false` frees it |
 | ⌘N, ⌘O | Not taken | Browsers keep ⌘N; ⌘O is left alone until Open… has a list everywhere ([versions and save](versions-and-save.md), "Shortcuts the browser already uses") |
 | ⌘Z, ⇧⌘Z | Undo, Redo | The text pane's own (also in Edit); this sitting only, older states are in Versions |
 | ⌘X, ⌘C, ⌘V, ⌘A | Cut, Copy, Paste, Select all | The browser's own, in the text; also in Edit |
@@ -452,7 +478,7 @@ in Node; `test/browser/arrangement-keys.check.cjs` presses the keys in headless 
 ## The Tools menu
 
 Tools comes after Format (Randal, 24 Dec 2026: "Word count first, and likely more"; it's Count… now). It is configured like File, by
-the `tools` option; an item turned off is absent, not greyed, and with no items the menu itself is absent.
+the `tools` option; an item turned off is absent, not grayed, and with no items the menu itself is absent.
 
 ```js
 mountEditor(el, {
@@ -499,11 +525,11 @@ version ids (or `'now'`).
 ### Who wrote what
 
 **Tools → Who wrote what** shows the current text (or any version, chosen in **Text**), each stretch underlined in the
-colour and line style of its composer, with a legend: each person, whether a person or a model, their words, and
+color and line style of its composer, with a legend: each person, whether a person or a model, their words, and
 their share. Hover a stretch, or Tab to the text and use the arrow keys, and it says what is known: "Ada Quinn,
 20 Dec, replaced Jun Park’s wording"; "Review bot (model), 23 Dec, suggested; accepted by Mara Ellison"; "Unknown: the
 version that brought these words in doesn’t say who made it". **Show** filters to one person, to people, or to models.
-Colours are a colour-blind-safe set, lighter in dark mode, and never the only sign: each person has a line style too
+Colors are a color-blind-safe set, lighter in dark mode, and never the only sign: each person has a line style too
 (solid, dashed, double, wavy, dotted), models are hatched, and the legend and the tooltip say it in words.
 
 It is a "blame", worked out from the versions alone (`blame` in `authorship.js`): oldest to newest, each version is
@@ -534,10 +560,10 @@ numbered when only some are, "Figures: 3 (2 numbered)", and just the number when
 label). Folded away in two disclosures (Randal, 24 Dec: "the dialog might get large"), which open from the keyboard
 like a button and are announced as expandable: **What counts** (the words in each part, saying which parts count, and
 what a part takes in, for the parts this text has; the word limit, quietly, "No word limit." when there is none; closed,
-its line lists the parts that count) and **Notes**, named for what they cover ("Notes on citations and maths"), with
+its line lists the parts that count) and **Notes**, named for what they cover ("Notes on citations and math"), with
 one note for each thing this text has that counts in a way worth saying: citations (how many, their cue words, and
-whether they count), cross-references, maths in a sentence, displayed equations, code, figures' alt text and credits,
-and front matter. A note shows only when it applies: no maths, no note on maths; nothing to say, no Notes. Whether each is
+whether they count), cross-references, math in a sentence, displayed equations, code, figures' alt text and credits,
+and front matter. A note shows only when it applies: no math, no note on math; nothing to say, no Notes. Whether each is
 open is remembered in this browser (`localStorage`, `draft.inator:word-count:open`). Inside What counts, a switch for
 each part (in the table of words in each part) and for citations changes what counts **for this count only**: the
 numbers change at once, a line says "Matches the document's settings" or "Changed for this count", and the change is
@@ -552,7 +578,7 @@ beside the line puts the document's settings back, byte for byte. **Restore** se
 to the document's settings. After either, the line reads "Matches the document's settings". Save to document is
 offered only where the editor keeps document settings itself (File → Document settings… is the editor's) and they
 last (front matter, or a host listening for `'document'`). File → Document settings… has the same choices in its What counts group (see Document settings). **Copy report** (report.js) puts a plain-text report on the clipboard, with
-a simple HTML table as a second flavour: the title, the date, the counts (with the Selection column when there is
+a simple HTML table as a second flavor: the title, the date, the counts (with the Selection column when there is
 one), and what counted ("Counted: body text, headings, abstract, and block quotes; citations not counted; changed for
 this count."); it says "Copied", and where the browser won't copy for the page, shows the report selected for ⌘C. The
 numbers are ordinary text, to select and copy. The heading and the buttons stay in view and only the middle scrolls,
@@ -575,8 +601,8 @@ The rules (`src/editor/wordcount.js`, pure, so a server or a build counts the sa
   guessed: a section is the Abstract or the References only when its heading says so.
 - **Citations** count as their cue words, with any prefix and page ("Bell 1992, 94" is three words), in the part
   they're in, when the settings say so; off by default.
-- **Inline maths** (`$x$`) is one word: it stands in a sentence for a word or a name, and left out, "where $n$ is the
-  sample size" would read short. **Displayed maths** (`$$…$$`) is not counted, and the dialog says how many there are.
+- **Inline math** (`$x$`) is one word: it stands in a sentence for a word or a name, and left out, "where $n$ is the
+  sample size" would read short. **Displayed math** (`$$…$$`) is not counted, and the dialog says how many there are.
 - A **cross-reference** counts as it reads ("Figure 2" is two words). A web address is one word; a link counts its
   words, not its address.
 - Never counted: front matter, code (fenced blocks and code spans), markers on a line of their own (`{cite endnote}`,
@@ -590,7 +616,7 @@ import { wordCount, wordCountLine } from './wordcount.js';
 const r = wordCount(body, settings, { selection: { start, end }, references: ['Bell, C. 1992. Ritual Theory.'] });
 r.words; r.characters; r.charactersNoSpaces; r.paragraphs;   // what counts
 r.parts;          // every part: { id, label, counts, words, characters, charactersNoSpaces, paragraphs }
-r.citations;      // { count, words, counted }; r.maths: { inline, displayed }; r.code: how many pieces of code
+r.citations;      // { count, words, counted }; r.math: { inline, displayed }; r.code: how many pieces of code
 r.limit; r.over;  // the settings' limit (0: none), and how far over it (0: not over)
 r.things;         // { figures, tables, equations: { count, numbered }, citations: { count, works },
                   //   footnotes: { count }, crossrefs: { count, missing } }, in THINGS' order
@@ -631,19 +657,51 @@ status.closest;   // { unit: 'words', limit: 4000, count: 3240, percent: 81, lev
 meterText(status);   // "3,240 of 4,000 words (81%), set by the site; and about 6.5 of 10 pages (64%), set by the site. …"
 ```
 
+## The preview's bar
+
+The menus sit over both panes, since they concern both. The rows of buttons sit over the text alone, wrapping onto more
+lines as they need to, and the preview has a bar of its own (Randal, 31 Dec 2026: "The toolbar spans both the editor and
+the preview, implying it applies to both. It doesn't."). The bar is outside the preview's pane, so it never covers the
+page and stays put as the page scrolls. In order, it holds:
+
+- the [preview control](#access-conditions-and-the-preview-control) (**Previewing: …**), when the page has something for
+  it, and beside it the marks about the copies ("⚠ 12 to check", "⚠ 3 private words"), seen without opening it
+  (`.di-access-marks`, where any later mark goes). With no access conditions, the private words mark is there by itself;
+- at the end, the view row's buttons that act on the preview alone (`preview: true` in `commands.js`): Web, Print, and
+  Annotated; Page…; Show comments in preview; and a Zoom for the preview. Every one has an icon. The text's Zoom stays over the text.
+  Print and Annotated always fit the preview's width, so there the preview's Zoom is grayed out; so is Show comments in
+  preview, which is Web's alone.
+
+Those buttons are still the view row's: Customize toolbar… chooses and orders them there, `toolbarRows: { view: false }`
+leaves them out, and Show toolbar hides them (the preview control and the page's controls stay). Side by side, the bar and
+the rows are one grid row (a subgrid), so they end on the same line however many lines the buttons wrap to; in Web what is
+left over is empty, on purpose. The bar goes when
+it has nothing in it, and with the preview: in Write only and Plain, and while Versions, Compare versions, Who wrote
+what, or a merge is in the preview's place. In Preview only, the rows go with the text, the menus stay, and
+Arrangement moves to the preview's bar, keeping focus, so there is a button to go back with. Stacked, or narrow, the
+order is rows, text, bar, preview, the two panes sharing equally what the bars leave. In a short window the rows scroll,
+so the text keeps some room. The preview control's panel hangs below its button, or above the bar where there is more room, and
+stays inside the editor. Focus mode fades the bar with the rows, unless a passage can't be read. It is never printed.
+To a screen reader it is a group, "Preview controls", with a toolbar, "Preview", in it; Tab goes from the text to the
+bar to the preview. Test: `test/browser/preview-bar.check.cjs`.
+
 ## Commands and the toolbar
 
-The Format and Insert menus, the two rows of buttons under the menubar, and the context menu's Format ▸ and Insert ▸
-are all drawn from one place, `src/editor/commands.js` (Randal, 26 Dec 2026: "Can we make this happen automatically
+The View, Format, and Insert menus, the three rows of buttons under the menubar, and the context menu's Format ▸ and
+Insert ▸ are all drawn from one place, `src/editor/commands.js` (Randal, 26 Dec 2026: "Can we make this happen automatically
 without you constantly having to repair it?"). Each command is defined once, and one layout says where it goes:
 
-- **`COMMAND_DEFS`**: `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs? }`. `label` is its
+- **`COMMAND_DEFS`**: `{ id, label, button?, glyph?, key?, show?, hint?, title?, className?, needs?, menuOnly?, check?, radio?, menuButton?, toggle?, view?, preview? }`. `label` is its
   name in a menu, `button` a shorter one for its button ("Cross-ref"), `glyph` what a button shows instead of its icon
   (B, x²), `key` its shortcut (a letter with ⌘ or Ctrl: the menus show it, the tooltips say it, and the text box
-  listens for it), `needs` what must be loaded for it to be there at all (`math`, `figure`, `cite`). Its icon is
+  listens for it), `needs` what must be loaded for it to be there at all (`math`, `figure`, `cite`, and for View
+`tidy`, `comments`, `arrangement` (more than one offered), `pageViews` (Web and Print both offered), `annotated`, `pageSettings` (Print offered, and Document settings the editor's own), `palette`),
+`toggle` a button that is on or off (`aria-pressed`, its menu item a checkbox kept the same), and `view` a View
+command (its key is read where the editor reads it, never as a letter in the text), and `preview` a button that acts on
+the preview alone, drawn in [the preview's bar](#the-previews-bar). Its icon is
   `ICONS[id]` in editor.js. In the editor each also has `run`, `isEnabled`, and `isChecked`
   (`createCommandRegistry`; `run` is `COMMANDS[id]` unless bound otherwise).
-- **`LAYOUT`**: for each family (`format`, `insert`) its groups in order, and in each group its commands in order, each
+- **`LAYOUT`**: for each family (`format`, `insert`, `view`) its groups in order, and in each group its commands in order, each
   `on` the surfaces it appears on: `row` (a button), `menu` (the menubar's Format or Insert menu), `context` (the
   context menu's Format ▸ or Insert ▸). A separator goes between groups: a line in a menu, a divider in a row. A
   submenu (Insert → Break ▸) stands in the menus where the row has one of its commands as a button (Page break). A
@@ -651,7 +709,33 @@ without you constantly having to repair it?"). Each command is defined once, and
   same choices (Left, Center, Right, No alignment, each `radio`, the current one checked); Customize… offers it as one
   button, never its choices. editor.js draws it (`alignButton`, `openAlignMenu`), and an align block's chip opens the
   same menu.
-- **`MENUBAR_ORDER`**: File, Edit, View, Format, Insert, Tools. Format comes before Insert, as its row does.
+- **`MENUBAR_ORDER`**: File, Edit, View, Format, Insert, Tools: the one definition of the order, for the menus and the
+  rows.
+- **`ROWS`**: `view`, `format`, `insert`, each row its family's commands, read from `MENUBAR_ORDER` (Randal, 30 Dec
+  2026: rows follow the menus), so the rows' default order can't drift from the menus'; a guard test checks it.
+  `ROW_LABELS` names them in Customize toolbar. `rowOrder(layout)` is the order drawn: the writer's, else `ROWS`.
+
+**The view row** (Randal, 27 Dec 2026: "the View menu gets put into a row of buttons like Format and Insert. And
+automatically. But allowing the user to edit this."). The View menu is drawn from the `view` family like Format and
+Insert (`menuFrom('view', …)`), so every View command is in `LAYOUT.view`, and each that makes sense as a button is
+`on` the row by default: Arrangement (a menu button: the host's arrangements, the current one checked, and the toggle)
+and Web, Print, and Annotated (one pressed, where more than one is offered; the menu's Layout ▸ holds them) | Page… | Zoom | Focus mode |
+Tidy | Show resolved comments, Show comments in preview | Plain, Proofread | Command palette | Customize toolbar. The
+menu's only, on purpose: Show toolbar (a button hiding the buttons would hide itself), Grammarly (shown only once its
+extension is seen), and Zoom's own steps. Customize toolbar… is at the View menu's top level, not in a submenu (Randal
+looked for it in View and didn't see it under Toolbar ▸), so the palette finds it as "View › Customize toolbar…", and
+it is the view row's last button (on by default; a writer can hide it, and the menu still has it). Arrangement ▸ and Layout ▸ in the menu are drawn by editor.js
+from what the host offers (`drawn` in `menuFrom`); a View command added to `LAYOUT.view` reaches the menu, the row,
+Customize…, and the palette at once.
+
+**Zoom in the row** is one menu button, as Align is (#186), rather than −/+ buttons with the percent between them: a
+row item is one control everywhere else (one tab stop, one line in Customize…, one `menuButton` entry), a menu button
+keeps the row as compact while offering every size (80% to 200%) and Reset to 100% as well as a step, and its face
+still shows the percent ("120%"), so the size is visible without opening it. It is one line in the layout and two
+buttons, one over each pane, each acting on the pane it is over (until 31 Dec 2026 one button followed the pane last
+used). Its name says which: "Zoom the preview, 120%". `openRowMenu` draws both the view row's menus
+(the WAI-ARIA menu button pattern, as Align's: Down or Up opens it, arrows, Home, End, a letter, Escape back to the
+button).
 
 Because every surface is the same list filtered, a command on two of them has the same order and the same group on
 both. A menu may hold more than its row (Heading 1, Code block, Break ▸'s column, section, and stop-wrapping breaks,
@@ -667,8 +751,9 @@ command goes in a family's `host` group (`registry.define(def, { family, group: 
 own groups and Edit, so it follows the same rules; the planned host toolbar items (#129, not yet merged) are meant to
 use it.
 
-**The guard.** `test/commands.test.js` fails if the Format or Insert menu's order or groups disagree with the button
-rows for the commands on both (`compareSurfaces`), for every combination of Insert items a host can turn off, or if
+**The guard.** `test/commands.test.js` fails if the View, Format, or Insert menu's order or groups disagree with the
+button rows for the commands on both, if a View command that can be a button isn't in the view row by default and in
+Customize… (or one is menu-only without being on its short list), (`compareSurfaces`), for every combination of Insert items a host can turn off, or if
 the context submenus disagree with the menus, or if editor.js builds a Format or Insert menu item or button by hand
 instead of from the layout. `test/browser/toolbar.check.cjs` runs the same comparison on the menus and rows as drawn.
 
@@ -679,10 +764,10 @@ scrolled, which hid Box off the right edge). A group wider than a whole line (Fo
 Comment at 400 px) wraps inside itself rather than being cut off; that is the only time a group breaks. At 400 px
 the format row takes two lines and the insert row four; every button stays in view, so an overflow "…" menu isn't
 needed. If a narrower host wants fewer lines, showing the insert row's buttons as icons alone under about 30rem would
-save two lines without hiding anything; View → Toolbar → Show buttons and Customize… already let a writer trim.
+save two lines without hiding anything; View → Show toolbar and Customize toolbar… already let a writer trim.
 
-**Customizing.** View → Toolbar → **Customize…** (`toolbar-dialog.js`) shows each row as a disclosure (the first
-open, the rest closed; their states remembered for the session like the editor's other disclosures), its summary
+**Customizing.** View → **Customize toolbar…** (`toolbar-dialog.js`) shows each row as a disclosure, in the order
+drawn (the first open, the rest closed; their states remembered for the session like the editor's other disclosures), its summary
 "11 shown, 3 hidden". Inside, a line for every command the row can hold, menu-only ones included (a grip and a
 checkbox), and a "──── divider" line for each divider, then **Add divider** and **Restore defaults** (per row), Cancel,
 and Save.
@@ -693,23 +778,43 @@ and Save.
   ArrowDown, Home, and End move it, Space drops it, and Escape puts it back (stopped there, so it doesn't close the
   dialog); each step is announced, and the focused line is never taken out of the page, so focus stays on its grip.
   The logic is pure (`reorderKey`, `moveItem`, `dropIndex`) and Node-tested.
+- *Whole rows* move too: each row has a grip left of its heading (drag it, or Space and the arrow keys, the same
+  `reorderKey`), its heading can be dragged (a press that doesn't move still opens or closes it), and ↑ and ↓ buttons
+  (disabled at the ends; the pressed one keeps focus, or its partner when the row reaches an end). Each move is
+  announced ("Insert row moved to 1 of 3."). The order is saved as the layout's `order` only where it differs from
+  the default (`orderToKeep`), so a later change to the default order reaches a writer who never reordered.
 - *Dividers*: by default one between each of the layout's groups. A writer adds one (after the shown buttons), moves
   it like any line, and removes it with its × (shown on hover or focus, always on a touch screen) or by dragging it
   out of the list.
 - *Restore defaults* is per row: with more rows to come (see below), restoring one shouldn't undo the others.
+- *New buttons reach a saved toolbar.* A kept layout also holds `defaults`, the buttons on the default rows when it
+  was saved (`toolbarDefaults`). When the editor or a host later adds a button to a default row, even one that was
+  already in Customize toolbar's list, `rowLayout` puts it into the writer's row too (`withNewDefaults`: beside a
+  neighbor from its own group, or in a group of its own), while a button the writer took out of a default row stays
+  out. A layout kept without `defaults` (main's, and this change's first, unreleased form, which kept `known`) gets
+  `ROW_ADDITIONS` (Space and Line break). The guard test
+  (`test/commands.test.js`) fails if a command that can be a button (no `menuOnly`) never reaches a row or Customize
+  toolbar, for every combination of what a host turns off.
 
-A writer's layout is `{ format: [ids], insert: [ids] }`, the buttons each row shows in order, with `'|'`
-(`TOOLBAR_DIVIDER`) where a divider goes (`normalizeToolbarLayout` drops unknown ids and tidies the dividers, so one
+A writer's layout is `{ view: [ids], format: [ids], insert: [ids], order?: [rows] }`, the buttons each row shows in
+order, with `'|'` (`TOOLBAR_DIVIDER`) where a divider goes, and the rows' order where the writer changed it. `rowOrder`
+draws the rows in that order; a row it doesn't name (one added since) goes in where the default has it, after the
+nearest row before it in `ROWS` (`normalizeToolbarLayout` drops unknown ids and tidies the dividers, so one
 saved by another version still reads), drawn by `rowLayout`, a group between each pair of dividers. A row wraps only
 at its dividers. It is kept per person, across documents: in
 `localStorage` under `draft-inator:toolbar`, or by the host through the `toolbarStore` option (`{ get(), set(layout |
 null) }`, either may return a promise; a profile on its server, say). Saving the default layout, as Restore defaults
-then Save does, stores nothing, so later changes to the defaults reach that writer. The menus never change.
+then Save does, stores nothing, so later changes to the defaults reach that writer. The menus never change. A row
+left out of a stored layout is that row's default, so a layout kept before the view row existed shows the view row
+as it starts. A button that joins the view row's defaults later reaches a writer who customized it, as in the
+other rows (withNewDefaults, #187).
 
-Only the Format and Insert commands can be buttons for now. Letting View, Edit, and Tools commands (Undo, Find, Count…)
-be buttons too means giving each a definition and an icon in `commands.js`, a family in `LAYOUT`, and an enabled and
-checked state the row keeps up to date. The dialog already takes any number of rows (`editor.rows`), so that is a
-follow-up in `commands.js` and editor.js, not in the dialog.
+A host can leave a row out altogether with `toolbarRows: { view: false }` (or `format`, `insert`): it isn't drawn and
+isn't in Customize…; its commands stay in their menu and the palette. Comment-only mode hides all three.
+
+Edit and Tools commands (Undo, Find, Count…) aren't buttons yet. The same steps would make them so: a definition and
+an icon in `commands.js`, a family in `LAYOUT`, a row in `ROWS`, and an enabled and checked state the row keeps up to
+date. The dialog already takes any number of rows (`editor.rows`).
 
 ```js
 mountEditor(el, {
@@ -728,17 +833,18 @@ frequently used things in the base of the menu and some submenus for insertions 
 
 | Opened on | Top | Format ▸ | Insert ▸ |
 |---|---|---|---|
-| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote, Align ▸ (Left, Center, Right, No alignment; the current one checked) | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
+| A selection | Cut, Copy, Paste · Bold, Italic, Link · Format ▸, Insert ▸ | Heading 1–3, Normal text · Underline, Strikethrough, Superscript, Subscript · Code · Bulleted list, Numbered list, Quote, Align ▸ (Left, Center, Right, No alignment; the current one checked) | Equation…, Figure…, Table · Footnote, Citation…, Cross-reference… · Break ▸ (Page, Column, Section, Stop wrapping), Box… |
 | Empty text | Paste · Insert ▸, Format ▸ | Heading 1–3, Normal text · Bulleted list, Numbered list, Quote, Align ▸ | as on a selection |
 | A chip | Edit…, Remove, Copy tag, Move (Tidy view: a hint for Alt+Shift+Arrow); an align block's chip: Edit… opens the choice of side, Remove takes the block away (its text kept), and Format ▸ has Align ▸ | | |
 | A footnote's chip | Go to note (a reference) or Go to where it’s used (a note's `[^1]:`), Copy tag; a reference also has Remove and Move, while a note's marker, fixed to its note, has neither | | |
+| A link's chip | Edit link…, Remove link (its words stay), Copy address | | |
 
 Format ▸ and Insert ▸ take their order and groups from the same layout as the Format and Insert menus (see
 [Commands and the toolbar](#commands-and-the-toolbar)); only Bold, Italic, and Link sit at the top instead.
 
 Then always a separator, Find…, and Count…. Other features' items (Comment… on a selection, and Open comment thread inside commented words) go after the
 submenus, before Find…. Cut, Copy, Paste, and Find… are the Edit menu's own, configured by the `edit` option. An item
-the editor doesn't offer (the `insert` and `edit` options, the blocks, maths, `tools: { count: false }`) is left out,
+the editor doesn't offer (the `insert` and `edit` options, the blocks, math, `tools: { count: false }`) is left out,
 and so is Paste where the browser won't let a page read the clipboard (and Copy tag where it won't let it write),
 rather than shown broken; a submenu with nothing in it is left out too.
 
@@ -838,7 +944,7 @@ never anything beyond the words put in:
 | `drop` | A drop from outside the text (a drag within it is a move, and isn't reported) | `{ types }` |
 | `open-file` | Import a file | `{ name, how }`: the file's name, and `'insert'` or `'replace'` |
 | `import` | Import citations converting, or Save without importing | `{ citations: 'converted' }` or `{ citations: 'unresolved' }`. The range is the stretch rewritten, which can include the writer's own words between citations |
-| `block` | A citation, figure, equation, cross-reference, table, or break form saving, or a break inserted | `{ block }`: `'citation'`, `'figure'`, `'equation'`, `'reference'`, `'table'`, or `'break'` |
+| `block` | A citation, figure, equation, cross-reference, table, or break form saving, or a break inserted | `{ block }`: `'citation'`, `'figure'`, `'equation'`, `'reference'`, `'table'`, `'break'`, or `'link'` |
 | `proofread` | The Proofread view's Done: one stretch covering the prose that changed (perhaps with a writing tool's help, such as Grammarly) | `{}` |
 | `insert` | `editor.insert()` | `{}` |
 
@@ -877,7 +983,7 @@ carry exactly what's in the text box.
 
 How one text is numbered, worded, and counted: which equations are numbered, plain "(2)" or by section "(2.1)", and what a
 figure, a table, and an equation are called, and what its word count includes ([the proposal](document-settings.md), with Randal's answers; the rules
-are in the data contract). Every default is today's behaviour.
+are in the data contract). Every default is today's behavior.
 
 **Where they come from**, later winning key by key: built-in; the site (`window.DRAFT_DOCUMENT`, with
 `documentDefaults` over it); the collection (`DRAFT_DOCUMENT.collections[collection]`); the article. With the Details
@@ -912,7 +1018,7 @@ with its own history (cms.inator's History page restores whole entries).
 **For servers and builds**: `src/editor/document.js`, `src/editor/numbering.js`, and the modules they import are
 pure (no `window`, no `document`), so cms.inator's server, a Cloudflare Worker, or a site's build (KR's, in Node)
 resolves and numbers exactly as the preview does. `numberDocument(body, settings)` finds everything itself (code,
-which is text; displayed equations; labelled figures; wrapped tables; section headings) and is what the preview,
+which is text; displayed equations; labeled figures; wrapped tables; section headings) and is what the preview,
 Tidy view's chips, and the Cross-reference dialog use too, so they can't drift apart:
 
 ```js
@@ -925,7 +1031,7 @@ const n = numberDocument(bodyFor(group), settings);
 n.labels['eq:depth'];   // { kind: 'eq', number: '2.1', words: 'Eq. 2.1' }
 n.refs;                 // every {ref …}: { start, end, label, words } (words null: no such label)
 n.equations;            // every numbered equation, in order: { start, end, label, number }; also figures, tables
-n.unlabelled;           // equations numbered only because every one is: { start, number }
+n.unlabeled;           // equations numbered only because every one is: { start, number }
 ```
 
 `numbers` (a Map, label → number, for `refText`) and `byStart` (where each numbered thing starts → its number) are
@@ -934,8 +1040,197 @@ keyword isn't `cite` passes `{ cite: citePattern('ref-cite') }`; `codeFinder(tex
 
 `editor.document` is the article's own settings (set it when a body-only host loads another entry; that isn't an
 event), `editor.documentSettings` the resolved ones, and `editor.openDocumentSettings()` opens the dialog.
-`renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is not built; when
-it is, it will be a preview setting, never access control, and a host can leave it out.
+`renderArticle(text, { document: settings })` draws with them (a partial object is filled in from the defaults). The Audience group of the proposal is built
+as the preview control (below), a preview setting, never access control, and only with the app's access conditions.
+
+## Access conditions and the preview control
+
+Text for some readers only is written `{access …}` (the data contract, "Access conditions", has the grammar). **The
+app declares the conditions; draft responds** (Randal, 26 Dec 2026): mountEditor's `access` option lists each
+condition and its values, and nothing is built in. One page may use several conditions at once (the demo has
+audience and medium). Passages are chosen before the Markdown is rendered, by `access.js`, the one module that reads,
+writes, and evaluates the grammar, so a preview, an export, or a server's build never carries words for other readers
+into the HTML.
+
+```js
+mountEditor(root, {
+  access: {
+    conditions: [
+      { id: 'audience', label: 'Audience', default: 'public', values: [{ id: 'public', label: 'Public' },
+        { id: 'reviewer', label: 'Reviewer', conceal: ['authors', 'comments', 'versions', 'running'] }, { id: 'editor', label: 'Editor' }] },
+      { id: 'medium', label: 'Medium', default: 'web', values: [{ id: 'web', label: 'Web page' }, { id: 'print', label: 'Print' }] }
+    ],
+    defaultCondition: 'audience',                      // the bare form {access reviewer}
+    forms: ['block', 'inline', 'case', 'qualified', 'bare'],
+    documentValues: false,                             // true: a document may add values (below)
+    identity: () => ({ names: ['Ada Lovelace'], sites: ['example.org/lovelace-lab'] }),
+    findings: async copy => []                         // the app's own: [{ message, start, end }] in copy.text
+  }
+});
+```
+
+- **Writing a passage** (Randal, 30 Dec 2026): the natural form works inside a paragraph and on lines of its own.
+  On one line, `{access audience:reviewer}this is reviewer text{access audience:bob}some stuff for bob{access
+  otherwise}for everyone else{access end}`; inside a sentence, `The study {access audience:reviewer}found{access
+  otherwise}we found{access end} a small effect.`; and as a block, each marker on a line of its own. A new
+  `{access …}` inside an open passage starts its next case (`case:` is still read). A passage that starts inside a
+  paragraph ends in it, or it is a located problem. The quoted form (`{access audience:reviewer:"…" | otherwise:"…"}`)
+  is still read, and kept as written; Insert → Access… and the one-click fixes write the natural form. A typo such as
+  `{access:otherwise}` is a problem: "Did you mean {access otherwise}?"
+- **The preview control** in [the preview's bar](#the-previews-bar): one compact button, **Previewing: Public · Web page ▾** (the chosen
+  value of each condition, in the app's order). It opens a small panel with one labelled select per condition, in a
+  grid that grows a row per condition (labels and order from the app's declaration; a document's own values in a
+  group of their own, "Added by this document"), then the two disclosures below. The selects are the dialogs'
+  (Document settings, Compare), and the button is the editor's own. Escape, or a click elsewhere, closes the panel.
+  It is a view, never saved with the page and never printed. Print, Pages, File → Export → HTML, File → Download this
+  copy (.md), the status line, Tools → Count…, the limit meter, and Find's **This copy** follow it. While a passage
+  can't be read, the button turns to a warning, a line under it says so, the passage is left out of the preview, and
+  Print, Export → HTML, and the download refuse. Saving keeps the exact source. `editor.access` reads or sets its
+  values. The control shows only for a page with passages or problems (#197). In the panel, two disclosures, one
+  terse line per passage, each a button that puts the cursor on that line in the text: **Wording in this copy**
+  (`Line 3: “An earlier study” because audience is Reviewer`, `Line 14: nothing shown, because no case matched and
+  there is no otherwise`), its wording as a reader reads it (a citation as its chip's words, Markdown such as `##`,
+  emphasis, and link syntax taken out); and **Passages that can't be read** (`Line 9: …`, without the rewritings,
+  which could quote the other wording). Each list scrolls on its own and from the keyboard. Choosing a copy is not
+  access control: anyone with the source can read every passage, and the editor doesn't say otherwise in its own UI
+  (Randal, 30 Dec 2026, took the ⓘ note out).
+- **Document values** (`access.documentValues: true`; default false): a document may add values to the app's
+  conditions in its front matter, `access: { audience: [reviewer-2, bob] }` (or the same as a block map). They show in
+  the preview control, marked as this document's, and in its copies and exports. Values only: a condition the app
+  doesn't declare is a problem with the declaration, and every copy waits until it is fixed. A value the document
+  hasn't added yet (`{access audience:bob}`) is a problem chip whose fix, **Add bob as an audience in this document**,
+  writes the front matter (nothing is added silently). Without the option, such a value stays a problem and no fix
+  is offered. Document values only make copies; they never grant access on a host's server.
+- **The preview is exactly the copy** (Randal, 30 Dec 2026): no tint, underline, or tooltip marks the wording a
+  passage chose, in the preview or in Pages. The color is in the panel instead: in **Wording in this copy**, each
+  line's quoted wording is in a highlight (`di-access-words`, the look's accent mixed into the panel's background, so
+  the ink keeps at least 4.5:1 in light and dark; `Mark` in forced colors), so the list shows what each copy fills in.
+  (An earlier draft of #203 had `renderArticle` take an editor-only `accessMarks` option; it is gone, and
+  `resolveAccess` takes no options.)
+- **The writer's own tools** keep the exact source in the authoring session, labelled so: the text pane, Find's
+  **This text (exact source)**, Export → **Markdown, the exact source**, Versions, Compare versions, Who wrote what,
+  comments' threads, and the Details panel. None of them goes into a copy. Choosing a copy in the bar never sends,
+  submits, or unlocks anything.
+- **`conceal`**, on a value, says what a copy for it leaves out besides passages: `authors` (the front matter's author
+  fields in `renderArticle`, `{author}` in headers and footers, the version note in an HTML export), `comments`
+  (comments, their authors, and their highlights in the preview), `versions` (the version note), `running`
+  (`{author}` in headers and footers), `front-matter`, and `field:<name>`. A reader with several values gets every
+  concealment any of them asks for. Draft hides only what it holds; real concealment is the host's job where the copy
+  is made (its server or its build).
+- **Tidy view:** every marker is a chip, inline ones included, and the wording between them is ordinary text,
+  editable in place, so spelling, Grammarly, and Proofread read it. In the natural form, `{access audience:reviewer}`
+  reads “Access: Audience Reviewer”, a later one “or Audience Bob”, then “otherwise” and “end”. A marker with a
+  problem of its own (a typo, a value the app doesn't declare, a stray end) is a problem chip, drawn in the error
+  color with a solid edge; a click opens its problem and its one-click fix where there is one (the marker a typo most
+  likely means, or Add bob as an audience in this document). In the quoted form, only the syntax around the wordings
+  is chips (#203): `{access audience:reviewer:"` reads “Access:
+  Audience Reviewer “”, `" | otherwise:"` reads “” or otherwise “”, and `"}` reads “””. Those chips can't be moved
+  (that would break the passage). An escape in a wording (`\"`, `\\`, `\{`, `\}`) is a small chip drawn as the
+  character it reads as, so a quote mark in the wording is never taken for its end, and a quote mark or backslash
+  typed in a wording is written escaped (`\"`, `\\`), so it reads back as typed. Nothing else is rewritten: the chips are
+  only how the source is drawn. A quoted passage that can't be read stays one chip. A block's marker lines are chips
+  (“Access: Audience Reviewer or Editor · Medium Print”, “Or …”, “Otherwise”, “End of access passage”), and its text
+  stays text with its own chips. Each chip's description is `explainAccess`'s sentence. Click (or Enter, or ⌘E) opens
+  the Access dialog.
+- **Insert → Access…** (a command in `commands.js`, `needs: 'access'`, menu only; `insert: { access: false }` leaves it
+  out): for each case, a checkbox per value of each condition, and the wording; **Add a case**. **Everyone else** is a
+  choice beside the main condition's values, and means `{access otherwise}`: it is alone in its case, in one case only,
+  written last, and there is no separate section for it. Each case is a disclosure: going to another case (Add a case,
+  or opening one) folds the others that have no problem to a line such as “Case 1 · Reviewer: An earlier study”, never
+  while typing. **What it writes** (with a sentence per case, and which case the bar's copy gets, `explainMatch`) is
+  folded until opened. It offers only the app's `forms` (inline or block; several cases; the bare spelling for the
+  default condition).
+  Changing a passage keeps the bytes of everything it didn't change, and keeps terms the app doesn't declare as
+  written. **Take the passage out** leaves the otherwise wording as ordinary text. When it can't save, a red box is
+  round the choices or the wording to blame, with what to do in it (“Tick who reads this”), one thing at a time; those
+  controls are `aria-invalid` and described by the message, and a folded case says it in its header. Only a problem no
+  case is to blame for is said beside Save. Save stays pressable (`aria-disabled`) and takes focus to the message. What it checks: a case
+  with no value ticked (or a selector as written that can't be read); a case for the same readers as an earlier one,
+  or only readers an earlier one already takes (never shown); no wording anywhere; inline wording that is more
+  than a phrase; several cases where the app accepts none; and, last, that what it would
+  write reads back as one passage with no grammar problem. **What it writes** never shows broken output: the last form
+  that could be written, marked as such with the reason, or nothing and the reason.
+- **Tools → Access summary…** (`access-summary.js`, `access-summary-dialog.js`): who reads which words, for every
+  passage in the order of the text, whichever copy is previewed. Each case is a line in the app's labels (“Reviewer or
+  Editor, and Print”), its wording as readable words, cut short at 110 characters; wording left out, and **Everyone
+  else** where some reader is left for it, are said. A case an earlier one takes all the readers of is marked never
+  read, and where one reader can fit two cases a note says they read the first. What can't be read comes first, in red
+  boxes: what is wrong, and the fixes its chip, the Access dialog, or Check anonymity… has, each one Undo step.
+  Several problems in one stretch show the first, with the rest folded, since fixing it often settles them. A passage
+  a stray `{access end}` leaves out is in that box, not listed as read. Click a card (or Enter on it) to select the
+  passage in the text, near the top of the pane; **Back to the summary**, above the text, returns to the same card. Up,
+  Down, Home, and End move between cards. **Copy report** says beside it that it holds every reader's words. The item
+  is grayed out, with “No passages for some readers on this page” as its tooltip and its reason in the command palette,
+  when there is no passage or problem (`hasSummary`, asked as Tools or the palette opens), and absent without access
+  conditions. Where the writer may only comment, the fixes aren't offered.
+- **Tools → Check anonymity…** (`reveals.js`, `anonymity.js`, `anonymity-dialog.js`): rules, no language model, for the
+  copy that hides the writers, whichever copy is previewed (`anonymityCopies`: each value whose `conceal` has `authors`
+  or a `field:`; a choice of copy when there are several), in every combination of the other conditions' values. It
+  finds passages that can't be read and earlier spellings (each with its rewriting); the writers' names (the front
+  matter's `author`/`authors`, and `identity().names`), in full and by surname, and the app's other identity terms;
+  citations of their own work (flagged, with no one-key fix: the writer chooses neutral wording or keeps the citation);
+  phrases such as “our previous work”; acknowledgement, funding, and similar sections; addresses on their own sites
+  (`identity().sites`); values of front-matter fields the copy conceals (`field:<name>`); and `{ref …}`s and footnotes
+  the copy would leave pointing at nothing. The app's `findings(copy)` are asked for that copy and shown under “Found
+  by the app”. With no copy that hides the writers, it checks the one previewed, and says names weren't looked for.
+  **One place at a time**, in its sentence, in a red box, with what that copy will read instead, filled in and
+  changeable. A count and a bar say how many are done and left, and each other place left is a red box under it: click
+  one to do it now.
+  | Key | Button | |
+  |---|---|---|
+  | Enter | **Fix it** | Writes `{access audience:reviewer}[Author]{access otherwise}…{access end}` (a section as a block that copy leaves out; nothing typed leaves the words out) and goes on. Everyone else reads what was there. |
+  | O | **It's OK** | A false alarm, or a risk taken: remembered with the article, privately (below). |
+  | S | **Skip** | Goes on; it stays in the list, in red, as skipped. Nothing is remembered once the dialog closes. |
+  | T | **Show in text** | Selects the place; **Back to the check**, above the text, goes on from there. |
+  | Shift+Enter, Shift+O | **Fix all**, **OK all** | Every place with the same words. One Undo step. Always there, for one place too (“Fix all 1”), so Shift+Enter can go all the way. |
+  | ⌘Z or Ctrl+Z | | Takes back the last thing done here. |
+  | ⌘S or Ctrl+S | **Save** | At any time, midway too: what is left is found again next time. Not the page's own Save. |
+  | Enter, with nothing left | **Save** | The focus is on it, so the key that fixed the last place finishes. |
+
+  Where there is no fix, Enter is Show in text, never It's OK. What is done folds into **Fixed** and **Marked OK**, each
+  opened to take one back or look again. **Save** keeps it all; **Cancel** takes back everything done since the check
+  opened, fixes and OKs, in one Undo step, and leaves what was typed in the text meanwhile. Escape closes when nothing
+  was done; otherwise the first press asks, and a second is Cancel. A fix on a changed text is refused, and the text checked
+  again. A passage that can't be read can't be marked OK.
+  **OKs** are kept in the comments' store ([the data contract](data-contract.md#comments-060)), so co-writers see them
+  and no copy has them. Each is tied to its words and the words just around it: edits elsewhere, a fix beside it, or a
+  comment on it keep it; rewriting the sentence asks again. With comments off, they last while the page is open.
+  **The mark beside the preview control**, in the preview's bar, says how many are left (“⚠ 5 to check”), “✓ Nothing left to
+  check”, or that no writer's name is known; a click opens the check. It counts the app's findings once they have been
+  asked for this text. The control shows on a page with no passages too when there is something to check.
+  **The item is grayed out when the page has nothing for it to check in any copy the app offers**, not only the one
+  shown (`revealsToCheck`), with "Nothing on this page to check" as its tooltip and its reason in the command palette.
+  It is on when the app has `findings` of its own (their answer isn't known until asked); when the text has an access
+  passage, a near miss, or an earlier spelling; when some copy conceals `authors` and no name is known, since the check
+  then says so; and when any rule finds something. It is asked as Tools or the command palette opens, never while
+  typing. `editor.checkReveals()` opens the check either way.
+  **Names and topics the app asks to keep private** (`sensitive.js`, the
+  [`sensitive`](data-contract.md#names-and-topics-to-keep-private-070) option) come first, with or without
+  access conditions. The text is read once as written, every passage included, whichever copy is chosen. **Fix it
+  changes the words themselves, for everyone** (the box says "Everyone reads"), with the app's words or `[withheld]`
+  filled in; it never writes an access passage. A name that is an ordinary word too ("Will") is never fixed or marked
+  OK many at once. In a tag, a file name, math, code, a link's title, a link or footnote label, an HTML
+  comment, or the front matter, it is flagged with no one-key fix. **A web address with one in it is one finding, the
+  whole address**, highlighted and counted once however many it has, with the words that set it off named; part of an
+  address is never changed. Where it is a Markdown link's, **Remove the link** takes the address (and the link's title)
+  out for everyone and keeps the link's words, in one Undo step. It is offered only where the text, read again without
+  the link, has everything else as it was; a bare address, an image's, or one in a tag is changed by hand. A name in the
+  link's words is a finding of its own. Its OK is kept with none of its words. Once something is changed for
+  everyone, the dialog says that earlier versions may still hold the old words. Comments are not looked at: they are in
+  no copy. **A mark of its own** ("⚠ 3 private words") is in the preview's bar, beside the preview control, or without it in an
+  app with no access conditions, and shows only while the page has one. The menu item is on when the page has one, or
+  when the app's list couldn't be read, which the check then says.
+- **File → Download this copy (.md)** and `editor.accessText(context)` give the body (front matter and comments left
+  out) for the bar's values or a context you pass (`accessCopy`), and refuse with every problem located (an
+  `AccessError`). `renderArticle(text, { access, conditions })` and `printDocument` draw a copy without an editor.
+- **Numbering** is per copy: a figure or footnote inside a passage a copy leaves out is not in that copy, so the
+  figures after it are numbered without a gap. A reference to it from text that stays points at nothing, which the
+  check lists.
+- **Merges:** `accessZones` (access.js) is a ready `zones` option, from the syntax alone, so moving a page between
+  apps never changes how it merges.
+- **Copy records (not built):** a host that keeps a record of each copy it makes could be given an
+  `onCopy(manifest)` callback with the selected values, the renderer version, and a hash of the selected output. It
+  is documented in the data contract as a hook only, for Randal to decide.
 
 ## Versions
 
@@ -980,7 +1275,7 @@ list (the list doesn't move or scroll; another row can be chosen while it is ope
 where versions are kept, its details, and a comparison with the current text, word by word (`<del>` and `<ins>`, struck through
 and underlined, with words for screen readers; paragraphs moved whole shown as moved, and moved and changed shown with
 their changes; unchanged ones folded), or line by line with Show the exact source. The comparison is the merge
-engine's `compare` (`merge.js`), so a changed marker, maths, or code shows whole, never cut. **Compare** in the bar,
+engine's `compare` (`merge.js`), so a changed marker, math, or code shows whole, never cut. **Compare** in the bar,
 with two selected, compares them in a dialog, where either can be changed (or set to the current text). **Undo this version's changes** takes out what that version
 changed, keeping everything since, through the merge view (see Merging): "before" is the version it was made from
 (its `base`), or else the one listed before it. **Restore this version** keeps the current text as a version first, replaces the
@@ -998,7 +1293,7 @@ no separate Select mode.
   the panel, for as long as the page is open: closing the panel keeps them), **Delete** (red; the selected versions),
   **Export** ("Export 3" with three selected, "Export all" with none), **Import**, **Compare** (one selected: with the
   current text; two: with each other, the older first), **Restore** (one selected), and **Recently deleted** (where the
-  store keeps deleted versions; below). A button that needs a selection says so and is greyed
+  store keeps deleted versions; below). A button that needs a selection says so and is grayed
   (`aria-disabled`, so it stays in the bar's Tab stop and a screen reader hears why); the arrow keys move along the
   bar.
 - **The filter** below it keeps the rows whose name or kind holds the words, or whose text does (read a page at a time,
@@ -1180,11 +1475,11 @@ extraItems? })` resolves to `{ accepted, text }` once the writer accepts or leav
 **The view.** A summary ("3 changes merged, 1 needs you"), with **Review what merged** (collapsed) so nothing merged
 is hidden. Each conflict is a region headed "Conflict 1 of 2: Both changed the same sentence differently", with
 **Yours**, **Theirs**, and **What it was** side by side (stacked when narrow), the words that differ from the original
-marked `<del>` and `<ins>` (said as "deleted" and "inserted"), markers and maths whole. Its choices: Keep yours, Take
+marked `<del>` and `<ins>` (said as "deleted" and "inserted"), markers and math whole. Its choices: Keep yours, Take
 theirs, Keep both, Keep the original, or Edit… (a box holding yours); for a move, Your place, Their place, or Both
 places. Each choice is one Undo step in the view (**Undo** and **Redo**, or ⌘Z and ⇧⌘Z there). Keys, while the focus
 is in the view and not in a box: N and P (or J and K) for the next and previous conflict, 1 to 4 to choose, E to edit.
-Each answer is announced ("Conflict 1 settled: took theirs. 1 left."). Light and dark follow the editor's colours.
+Each answer is announced ("Conflict 1 settled: took theirs. 1 left."). Light and dark follow the editor's colors.
 
 **Accept stays off** until every conflict is decided, every one of your `extraItems` is resolved, and, with `zones`,
 `checkAudience` passes on the text the answers make, or the writer has confirmed each change it lists (shown in the
@@ -1327,7 +1622,7 @@ the marker already has without the writer.
   comparison is enough, and it adds no noise to the marker. A marker with no cue, a newly chosen work, and a changed
   work get the description, as before.
 - **Refreshed when the description changes while the page is open.** `editor.updateWorks(works)` (the host's build ran
-  again, say) refreshes every cue that equalled the old description, as one undo step, and suggests the new wording for
+  again, say) refreshes every cue that equaled the old description, as one undo step, and suggests the new wording for
   the rest. Between visits there is no record of what an older description said, so a cue that no longer matches is
   offered, not refreshed: one click (or **Use all**) settles it.
 - **The Cue field.** Randal on #133: "I don't know how I COULD add my own cue! That seems an omission!" The form has a
@@ -1364,7 +1659,7 @@ the marker already has without the writer.
   `importer.onRecords` once its cue is used, like an import's new works. A lookup that fails says so in the bar.
 
 ```js
-import { createBrowserEnrichment } from '/admin/draft-inator/citation-import.mjs';   // cite.inator 0.6.2
+import { createBrowserEnrichment } from '/admin/draft-inator/citation-import.mjs';   // cite.inator 0.6.3
 import { lookupWith } from '/admin/draft-inator/cues.js';
 
 mountEditor(el, { ..., cues: { lookup: lookupWith(createBrowserEnrichment()) } });   // CSP: connect-src api.crossref.org
@@ -1376,7 +1671,7 @@ maintainer's explicit choice, replaces them all.
 
 ## Equations and cross-references
 
-Pass KaTeX (vendored in `vendor/katex/`) and the preview draws LaTeX maths as MathML, numbers labelled equations and
+Pass KaTeX (vendored in `vendor/katex/`) and the preview draws LaTeX math as MathML, numbers labeled equations and
 figures, and resolves `{ref …}`. MathML needs no fonts, no stylesheet, and no inline styles, and screen readers read it.
 
 ```js
@@ -1388,25 +1683,25 @@ mountEditor(el, { …, math: { katex, macros: { '\\R': '\\mathbb{R}' }, refNames
   and `{ref eq:name}` anywhere. Document settings can number every displayed equation, or number them by section, and
   change the words (see Document settings); `refNames` still wins over the words. The grammar is in the data contract. Move an equation or a figure and every number and
   every reference follows: the file never holds a number.
-- Maths with a mistake shows its source, marked, with KaTeX's message; a reference to a missing label is marked too.
+- Math with a mistake shows its source, marked, with KaTeX's message; a reference to a missing label is marked too.
   The status line counts both ("2 to fix"), and lists them on hover.
 - `renderArticle` returns `equations` and `crossref` (the problems) alongside its other counts.
 - A displayed equation is indented from the left margin, with its number flush right, as typeset papers do it. A site
   changes that with CSS: `--di-eq-indent` (default `2.5em`) and `--di-eq-align` (`left`, or `center`).
-- **The Equation dialog** (the toolbar's Equation, or Ctrl+M; Ctrl+E or Edit equation when the cursor is in maths):
+- **The Equation dialog** (the toolbar's Equation, or Ctrl+M; Ctrl+E or Edit equation when the cursor is in math):
   LaTeX beside how it reads, live; a palette of structures (fractions, roots, sums, integrals, binomials, matrices,
   cases, aligned lines), relations, and Greek letters, which wraps any selected LaTeX; on its own line or inside the
-  sentence; and a label, checked against the article's others. It writes plain Markdown maths and nothing else.
+  sentence; and a label, checked against the article's others. It writes plain Markdown math and nothing else.
 - Try it: `demo/editor/?sample=equations`.
 
 ## Live figures
 
 A live figure is a figure drawn by the site's own JavaScript from settings written in the figure's tag. Its source is
 `js:` and the name of a renderer the host registered, in place of an image's path; everything else is the Figure you
-know (alt text, caption, credit, licence, source, alignment, width, wrap, and a `fig:` label, numbered with images):
+know (alt text, caption, credit, license, source, alignment, width, wrap, and a `fig:` label, numbered with images):
 
 ```text
-{figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"Two waves." | align:center | amplitude:.60 | frequency:2 | colour:blue}
+{figure js:wave | label:fig:wave | alt:"A sine wave" | caption:"Two waves." | align:center | amplitude:.60 | frequency:2 | color:blue}
 
 See {ref fig:wave}.
 ```
@@ -1446,9 +1741,10 @@ A renderer is an object:
 | `render(params, { el, theme, signal, width })` | Draws the figure: resolves to an SVG string, an `SVGElement`, or an `HTMLElement`, or draws into `el` and resolves to nothing. `params` are typed (numbers are numbers) |
 | `toSVG(params)` | Optional: the figure as an SVG string, for static output (print, export, servers). Without it, static output uses `render` in a detached element (in a browser) |
 | `fingerprint` | Optional: the engine's version (a release, or a hash of its source), recorded with every drawing |
+| `saved` | Optional (0.7.0): `true` when it draws a result the app kept and never works it out again. The Figure dialog and the figure's chip then say Saved, not Live, by its `label`, and a dialog with no `params` shows no Settings |
 | `validate(params)` | Optional: checks across settings; returns messages, or `{ key, message }` objects |
 
-`theme` is `{ mode: 'light' | 'dark', ink, background, accent, muted }`, the preview's colours, for a renderer that
+`theme` is `{ mode: 'light' | 'dark', ink, background, accent, muted }`, the preview's colors, for a renderer that
 wants them. Renderers should be deterministic: a seed is a setting like any other, so the same settings draw the same
 figure. The editor checks each renderer when it uses it (a bad name, no drawing function, a setting named like a
 Figure option, a default its own type rejects) and leaves out one with problems, saying why in the console.
@@ -1462,13 +1758,13 @@ const wave = {
   params: {
     amplitude: { type: 'number', min: 0, max: 1, step: 0.05, default: 0.8, label: 'Amplitude', help: 'How high it rises.' },
     frequency: { type: 'number', min: 0.5, max: 8, step: 0.5, default: 2, label: 'Frequency' },
-    colour: { type: 'enum', choices: ['blue', 'orange'], default: 'blue', label: 'Colour' }
+    color: { type: 'enum', choices: ['blue', 'orange'], default: 'blue', label: 'Color' }
   },
-  toSVG({ amplitude, frequency, colour }) {
+  toSVG({ amplitude, frequency, color }) {
     const d = Array.from({ length: 201 }, (_, i) => `${i ? 'L' : 'M'}${i * 3} ${100 - 90 * amplitude * Math.sin(2 * Math.PI * frequency * i / 200)}`).join('');
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200" width="600" height="200">`
       + `<line x1="0" y1="100" x2="600" y2="100" stroke="currentColor" stroke-opacity=".4"/>`
-      + `<path d="${d}" fill="none" stroke="${colour === 'orange' ? '#d9822b' : '#3b7dd8'}" stroke-width="3"/></svg>`;
+      + `<path d="${d}" fill="none" stroke="${color === 'orange' ? '#d9822b' : '#3b7dd8'}" stroke-width="3"/></svg>`;
   },
   async render(params) { return this.toSVG(params); }
 };
@@ -1482,7 +1778,7 @@ mountEditor(el, { text, render, figures: { renderers: { wave } } });
   figure** (two radios, so arrow keys move between them; the editor's one segmented control, `.di-seg` in editor.css,
   shared with Compare's Inline or Side by side: one border, the chosen segment filled, and a focus ring on the focused
   segment alone, from the keyboard). Switching keeps what the two share (alt text, caption,
-  credit, licence, source, label, align, width, wrap: `SHARED_FIELDS`), and switching back brings back what the other
+  credit, license, source, label, align, width, wrap: `SHARED_FIELDS`), and switching back brings back what the other
   kind had (an image's path, a live figure's settings). A new figure starts as an image, or as the kind last chosen
   this session. Without a renderer the choice isn't shown and the dialog is for an image alone. There is no
   separate Insert → Live figure…: one entry is easier to find, and the choice is the first thing in the dialog. The
@@ -1498,17 +1794,17 @@ mountEditor(el, { text, render, figures: { renderers: { wave } } });
   renderer, a select drawn like every other dialog select), the alt text, the caption, and the label (`TOP_FIELDS`).
   Alt text and the label are required and the caption nearly so, so no disclosure holds them (Randal, 25 Dec 2026).
   Everything else is in a disclosure.
-- **Licence quick menu.** Beside the Licence field, a small chevron button (`aria-haspopup="menu"`) lists standard
-  licences (`LICENCES`: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public domain,
-  All rights reserved), then the host's own from `figures: { licences: [...] }` (strings, or `{ value, label }`; each
+- **License quick menu.** Beside the License field, a small chevron button (`aria-haspopup="menu"`) lists standard
+  licenses (`LICENSES`: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC BY-ND 4.0, CC BY-NC-SA 4.0, CC0 1.0, Public domain,
+  All rights reserved), then the host's own from `figures: { licenses: [...] }` (strings, or `{ value, label }`; each
   listed once). Choosing one fills the field as typing would; the field still takes any text. Arrow keys, Home, and End
   move in the menu, Enter chooses, and Escape closes it (not the dialog).
 - **Settings** are a form drawn from `params`: number inputs with their `min`, `max`, and `step`, choices as selects
   (drawn like the editor's other selects: every dialog select has the same edge and chevron), yes or no as a checkbox,
   each with its `help` and its range. A value out of range is marked at its input, and nothing is drawn from it.
 - **Disclosures for the rest** (`GROUPS`), each summed up in one line when closed: **Settings**, for a live figure
-  ("amplitude .60, frequency 2, colour blue"; a setting not written shows its default, marked), **Credit** (credit,
-  licence, and source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Center, full width", or "The
+  ("amplitude .60, frequency 2, color blue"; a setting not written shows its default, marked), **Credit** (credit,
+  license, and source: "Ann Cox, CC BY 4.0, archive.org", or "None given"), **Layout** ("Center, full width", or "The
   site's defaults"), and **What it writes** (the tag). Credit and Layout start closed, since they are usually left
   alone. Settings start open when inserting and closed when editing (Randal: "don't mess with it"). A disclosure with a
   problem inside (a setting out of range, an unknown setting, any field marked) opens when the problem appears, and
@@ -1530,10 +1826,10 @@ mountEditor(el, { text, render, figures: { renderers: { wave } } });
   its summary line says "settings changed in 1 tag" rather than "only spacing differs"; Who wrote what attributes
   only the changed value to its writer (the rest of the tag keeps its own) and says "Brad Lee changed frequency 2 → 3
   on 24 Dec". The same works for `{box …}` and `{cite …}` options.
-- **The preview** draws each live figure as an SVG that scales with its width. Drawing is asynchronous and cancellable:
+- **The preview** draws each live figure as an SVG that scales with its width. Drawing is asynchronous and cancelable:
   a placeholder ("Drawing js:wave…", its alt text for screen readers) until the renderer is done; a drawing is kept by
   its settings, so typing elsewhere redraws nothing; a renderer still at work when its figure leaves the text is
-  cancelled (the `signal` aborts). A renderer that fails or takes longer than `figures.timeout` (default 10 seconds)
+  canceled (the `signal` aborts). A renderer that fails or takes longer than `figures.timeout` (default 10 seconds)
   shows an error in the figure's place; the editor goes on.
 - Settings with problems (unknown, repeated, the wrong type, out of range, required and missing, or the renderer's own
   `validate`) show in the figure's place, listed, and count among the status line's "to fix"; the text is untouched.
@@ -1581,7 +1877,7 @@ for (const d of drawings) if (d.status === 'ok') await store.put(`${slug}/${d.la
 editor does: `parseFigure(tag)` and `serializeFigure(fig)` (byte for byte), `setOption(fig, key, raw)` and
 `removeOption` (one option changes, nothing else), `patchFigure`, `findJsFigures(text)`, `readParams(fig, renderer)`
 (typed values, the values as written, errors, warnings, unknown and missing settings), `coerceParam`, `formatParam`,
-`checkRenderer`, `resolveRenderers`, `createFigureRegistry`, `renderFigure` (async, cancellable, timed), `renderStatic`,
+`checkRenderer`, `resolveRenderers`, `createFigureRegistry`, `renderFigure` (async, cancelable, timed), `renderStatic`,
 `stampSVG`, `readStamp`, and `newFigureTag`. Numbering (`numberDocument`, `numbering.js`) counts live figures and
 images in one sequence.
 ## Boxes
@@ -1595,7 +1891,7 @@ images in one sequence.
 - **Presets** are named bundles of the options: four built in (sidebar, note, warning, read-aloud), and a site's own
   through `window.DRAFT_BOXES` or the `boxes` option (`{ presets: { spell: { title: 'Spell', fill: 'lilac' } } }`).
   Their values are checked like the options.
-- **Nothing typed becomes CSS unchecked.** Words become classes; a custom value (pixels, a length, a CSS colour from a
+- **Nothing typed becomes CSS unchecked.** Words become classes; a custom value (pixels, a length, a CSS color from a
   short list of forms) is checked, travels as a `data-di-box-*` attribute, and becomes a `--di-box-*` property through
   the CSSOM (`applyBoxStyles`), which a strict Content Security Policy allows and a `style` attribute isn't. A host
   that draws pages itself calls `applyBoxStyles(element)` after putting the HTML in, or includes `BOX_CSS`. An HTML
@@ -1615,7 +1911,7 @@ images in one sequence.
   or list (`containerAround`; the dialog says so first, and the announcement after), so it never writes a box that
   would be refused or split one.
 - **Accessibility.** Each box is an `<aside>` named by its title (`aria-labelledby`), or by its preset's name; the
-  dialog's fields are labelled, a field's problem is tied to it (`aria-describedby`), an invalid value is marked `aria-invalid` and said in an
+  dialog's fields are labeled, a field's problem is tied to it (`aria-describedby`), an invalid value is marked `aria-invalid` and said in an
   alert, and the preview is a named group whose summary is announced politely.
 - **Print.** `break-inside: avoid`, so a short box never splits; floats still float, at most half the column; fills
   print light (`print-color-adjust: exact` with the print palette).
@@ -1626,7 +1922,7 @@ images in one sequence.
   **Its layout follows the Figure dialog's** (Randal's review, 26 Dec 2026): two panels, the form on the left and the
   Preview above What it writes on the right, stacked when the dialog is narrow (a container query: the preview, the
   form, then What it writes), with only the body scrolling so the heading and buttons stay in view. Preset, Title,
-  and Label are always in view at the top; Border & fill (border, style, colour, fill) and Layout (width, float,
+  and Label are always in view at the top; Border & fill (border, style, color, fill) and Layout (width, float,
   align, padding) are the editor's shared disclosures (`disclosure.js`), closed by default and remembered for the
   session, each with a one-line summary of the resolved box (`boxBorderSummary`, `boxLayoutSummary`: "thin solid
   sky, fill sky"; "Floats right, 40% wide, normal padding"). A disclosure holding a field with a problem opens on
@@ -1638,7 +1934,7 @@ images in one sequence.
   `large` `1.5em 1.85em`), so the room inside follows the text's size. A floated box keeps 1.25rem from the text
   beside and below it, the same as a box that doesn't float keeps above and below (before: 1.5rem beside, 1rem
   below). The dialog's preview no longer narrows those margins, and draws the title as the page does.
-- **The toolbar's Box button** sits in the insert row's layout group, labelled "Box" like Equation and Figure, after
+- **The toolbar's Box button** sits in the insert row's layout group, labeled "Box" like Equation and Figure, after
   Horizontal rule and Page break (the Insert menu's layout group in the same order: Horizontal rule, Break ▸, Box…). A host
   turns it off, with Insert → Box…, through `insert: { box: false }`; a box already in the text still opens with Edit.
 - Try it: `demo/editor/?sample=boxes`; `test/browser/box.check.cjs` checks it in Chromium.
@@ -1666,12 +1962,20 @@ the store are in [the data contract](data-contract.md#comments-060)). Why it is 
   Show in the text, and Delete thread; and Tools → Comments… (also the status line's "3 comments") with a filter,
   Urgent only and Show resolved (toggle buttons, `aria-pressed`), and Copy report. No help text in the dialogs
   (Randal: it read as covering ourselves). Each dialog moves by its heading, as every dialog does (`watchDialogs`):
-  drag it, or focus the heading and use the arrow keys (Shift for bigger steps).
+  drag it, or focus the heading and use the arrow keys (Shift for bigger steps). Resolve closes the thread (Randal,
+  26 Dec 2026); Reopen keeps it open, to reply.
+- **Going through many** (Randal, 26 Dec 2026, after a Google Docs import with dozens): Tools → Comments… → **Go
+  through N open** (or Show in the text, from a thread) opens the comments bar above the text, not a dialog: "Comment 3
+  of 12 open · on “…”", the first message, and **Previous**, **Next**, **Reply…** (the thread), **Resolve** (and on to
+  the next, with the count left), and **Done** (Escape). Each comment's words are selected in the text as it comes up.
+  The list's filter (Urgent only, a search) limits which ones it goes through.
 - **Who wrote it** comes from the `actor` option (as for versions): a message keeps its `name` as `by` and its `id`
   as `actor.id`. Without an actor, the dialog asks for a name once and remembers it in this browser
-  (`draft.inator:commenter`); nothing is guessed.
+  (`draft.inator:commenter`), then says "As Ada · Change" instead of asking again; Resolve in the comments bar uses
+  it without a dialog. Nothing is guessed. Comments brought in from a file can be attributed to the app's people by the
+  `import` option's `commenters` ([Importing from Google Docs](import-google-docs.md#comments)).
 - **People's pictures** (`people`, `people.js`): beside each name in a thread and in the list, a small round avatar:
-  the host's picture (an `<img>`, so the host's `img-src` must allow it), or initials on a colour worked out from the
+  the host's picture (an `<img>`, so the host's `img-src` must allow it), or initials on a color worked out from the
   name. A model (`kind: 'model'`) is square-cornered with a small mark. Nothing about people is written into the page.
   See [the data contract](data-contract.md#people-added-25-dec-2026) and [embedding](integration.md#comments-and-peoples-pictures).
 - **Messages show a little Markdown**: emphasis, strong, inline code, http(s) links (`rel="noopener noreferrer"`,
@@ -1681,7 +1985,7 @@ the store are in [the data contract](data-contract.md#comments-060)). Why it is 
   dialogs, unpressed by default. An urgent thread shows a small flag in the list, before its highlighted words, and on
   its Tidy chip; the list can show urgent threads only. Other tags in `tags` are kept as written.
 - **Grammarly** in comment boxes follows View → Grammarly, as the text does (off unless it's on: `data-gramm`,
-  `data-gramm_editor`, and `data-enable-grammarly` set to `false`). The browser's own spelling check stays on. A grey
+  `data-gramm_editor`, and `data-enable-grammarly` set to `false`). The browser's own spelling check stays on. A gray
   box with a number in a comment box's corner is Grammarly's, not draft's: draft has no character counter.
 - **Highlighted in the editor only.** `renderArticle` strips comments by default; the editor asks for
   `comments: 'mark'`, which leaves empty marker spans, and `drawCommentMarks` wraps the words between them in
@@ -1699,7 +2003,7 @@ the store are in [the data contract](data-contract.md#comments-060)). Why it is 
   because a resolved thread no longer needs attention anywhere.
 - **The context menu** (context-menu.js, through `contextItems`): **Comment…** on a selection, and **Open comment
   thread** when the selection or cursor is inside a highlighted stretch (the innermost, where comments overlap).
-- **Never published.** Print shows the words plainly (the marks have no colour in print). An HTML export takes the
+- **Never published.** Print shows the words plainly (the marks have no color in print). An HTML export takes the
   marks out and is checked (`assertNoComments`); a Markdown export is the file, comments and all. The word count
   leaves comments out.
 - **Merging** (`merge3`): the store is merged as data, thread by thread and message by message, so replies two people
@@ -1723,7 +2027,7 @@ drawn the same in the preview, `renderArticle`, print, and the HTML export (the 
 
 - **`{break wrap}`**, a line of its own in the break family: Insert → Break → Stop wrapping, the Break dialog, and a
   chip in Tidy view. It renders as an invisible, empty block with `clear: both`, on screen and in print: no words, no marker (unlike the
-  other breaks' labelled lines), and `aria-hidden`, so a screen reader doesn't hear it. Why `wrap`, not
+  other breaks' labeled lines), and `aria-hidden`, so a screen reader doesn't hear it. Why `wrap`, not
   `float` or `clear`: the break family names what breaks (`{break page}`, a new page), and here it is the wrapping;
   "wrap" is the writer's word already (the figure's `wrap:yes`, the Box dialog's "text wraps on its right");
   `clear` is CSS's jargon; `{break float}` reads as if a float starts there; and Word calls the same thing a "text
@@ -1771,15 +2075,17 @@ stays in the field, which owns the list (`aria-controls`) and names the line cho
 
 Resting the pointer on a chip in Tidy view, or putting the cursor just before one (where Enter opens it), shows a
 tooltip above it after a short delay (`TIP_DELAY`, 450 ms) with one plain sentence saying what it does. Every kind has
-one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and end), footnote (reference and
-note), header and footer lines, equation, and table card; `explainAccess` is ready for the `{access …}` passages of
-#134, which have no chip yet. Examples:
+one: citation, figure, cross-reference, box (start and end), aligned text (start and end), break, comment (start and
+end), footnote (reference and note), header and footer lines, equation, link, table card, the typographic chips (spaces,
+line breaks, and hyphens), and access passage (an `{access …}` inline passage, and a block's case, `otherwise`, and
+end lines). Examples:
 
 - “Cites Bell 1992, page 94, shown as “Bell 1992, 94”.”
 - “Starts a new section on the same page, in two columns.”
 - “Stops text wrapping beside the floated figure or box above.”
 - “Comment by Mara Ellison, two replies, urgent.”
 - “Figure 2 (live: Wave), amplitude .60, frequency 2.”
+- “https://example.org/lovelace-lab/masks is where “the lab site” goes.”
 
 The sentences are built from the parsed tag by pure functions, one per kind, in `src/editor/explain.js`
 (`test/explain.test.js` has one test per kind, on synthetic tags). The rule is **no narration**: one sentence, what the
@@ -1789,11 +2095,59 @@ doesn't know is named as written). A chip carries its sentence as `explain`; Tid
 reader hears the same words. The pointer may move onto the tooltip to read it; Escape, a click, or scrolling hides it.
 A chip with a sentence no longer has the browser's own `title` tooltip, so there is never two.
 
+## Typographic chips: spaces and line breaks
+
+Randal (26 Dec 2026): make visible what Markdown's space rules hide or throw away, and write it back exactly as it
+came in ([the data contract](data-contract.md#spaces-and-line-breaks-061)). Then, after trying it: "we mean two
+separate things: spaces and line breaks", and on line breaks "a configuration is the amount of space". Pure finders in
+`src/editor/spaces.js` give Tidy view's chips (`typographicChips`):
+
+- **Space** (across the line): `{space …}` (`{space}`, `{space 3}`, `{space 2em}`, and `nobreak` to keep the words
+  either side together), the no-break space (U+00A0), and the thin spaces (U+2009, and U+202F kept together), as
+  characters, a run of the same character as one chip.
+- **Line break** (down the page): Markdown's backslash at the end of a line, two or more spaces there, or
+  `{break line …}`, whose one word is the space after it (`{break line 2}` double, `{break line 12pt}`).
+- **Hyphens**, soft (U+00AD) and non-breaking (U+2011): neither, but chips too.
+
+Each has its sentence (`explainTypographic`). A line break written as a backslash or spaces is a fixed chip (moving it
+would make it something else); the rest move like any chip, and Remove turns a no-break, thin, or `{space}` space into
+an ordinary one.
+
+- **Changing a chip in place.** Clicking one, or Enter just before it, opens its dialog (`space-dialog.js`), laid out
+  as the Break dialog is (radios with hints, What it writes, Delete, Cancel, Save): the **Space** dialog (an amount in
+  spaces, em, or thin spaces, and Keep words together; `writeSpace`), the **Line break** dialog (Single, 1.5, and
+  Double as one-click choices, or Custom with a number and a unit, lines, points, or em; `writeLineBreak`), or the
+  **Hyphen** dialog (soft or non-breaking). Each writes only what changed: options after `|` stay, a run of characters
+  keeps its length, and Single leaves a backslash or trailing spaces exactly as typed. Save is unavailable until
+  something would change.
+- **Insert ▸ Space…** and **Insert ▸ Line break…** (commands `space` and `line-break`, in the Insert menu, the
+  context menu's Insert ▸, and the palette) open the same dialogs for a new one, the usual choice ready, so Enter puts
+  it in: `{space}`, or Markdown's backslash and a new line. Opening the dialog, rather than putting in the default at
+  once, costs one Enter and makes the other choices (double, keep together) one click away. Space and Line break are
+  buttons on the insert row by default, side by side (Randal, 27 Dec 2026: he looked for Line break there too). **Insert ▸ Special character ▸** holds the
+  hyphens (menus, context menu, and palette only). A host turns them off with `insert: { space: false }`,
+  `{ lineBreak: false }`, and `{ special: false }`; chips already in the text still show and open.
+- **The plain text, as written** (Tidy off): the same stretches are marks (`typographicMarks`, class
+  `di-typo-mark di-typo-mark-<kind>`), tinted, the soft hyphen with a ¬ before it. The plain `<textarea>` (no
+  CodeMirror) can't draw marks, so there they stay invisible.
+- **Rendering.** `renderArticle` draws `{space}` as `<span class="di-space" data-di-space="…">` holding its characters,
+  and `{break line …}` as `<br class="di-break-line">` and, for space after it, an empty
+  `<span class="di-break-gap di-gap-l4" aria-hidden="true">` (`display: block`, a gap class from `LINE_BREAK_CSS`, in
+  editor.css, and added to print, Pages layout, and the HTML export); alone between paragraphs, the gap as a block.
+  No `style` attributes, so a strict Content Security Policy is no obstacle. Amounts it doesn't know are drawn as one
+  space or a single line break and listed with the other problems.
+- **Why characters for `{space}`:** they need no CSS and survive any Markdown renderer (`spacesToText`), and their
+  widths are defined by Unicode as fractions of the em. N spaces are N no-break spaces and a zero-width space, so a
+  line may wrap after them; `nobreak` leaves the zero-width space out (or, for em, holds the spaces with word joiners).
+  Points aren't offered for a space: characters can't make an arbitrary width without CSS.
+- Not done: `{tab}` (it needs rulers and tab stops; on the roadmap).
+- Try it: `demo/editor/?sample=spaces`; `test/spaces.test.js`, and `test/browser/spaces.check.cjs` (Playwright).
+
 ## Tidy view
 
 Markers are hard to read past: `{cite turner-1969-ritual | cue:"Turner 1969" | prefix:"see" | tags:ritual-theory}`
 in the middle of a sentence. **Tidy view** shows the same text with each one as a small chip: a citation in
-cite.inator's own words, *(see Turner 1969)*; maths drawn; a reference as *Eq. 3*. Tables and figures, which take
+cite.inator's own words, *(see Turner 1969)*; math drawn; a reference as *Eq. 3*. Tables and figures, which take
 lines of their own, are cards instead: a table's number and title, its first rows drawn small, and its caption; a
 figure's thumbnail, its number (when it has a label), and its caption. The text
 itself never changes, so saving, the round-trip rule, and Sveltia are untouched: a chip is only how a stretch of text
@@ -1823,6 +2177,22 @@ is shown.
   - The moving is pure (`src/editor/chip-move.js`, tested in `test/chip-move.test.js`); the pointer handling is in
     `tidy.js`, with pointer events (no inline handlers, nothing a strict policy refuses). The plain text box (Tidy off)
     keeps the browser's own drag of selected text. `test/browser/drag-chips.check.cjs` checks it in Chromium.
+- **Links as chips.** `[the lab site](https://example.org/lovelace-lab/masks)` reads as its
+  words, underlined, then a small ↗. The words are ordinary text: typing, spelling, Grammarly, Proofread, and Find work
+  in them, and a citation among them keeps its own chip. `[` is a small corner where the underline starts, so the cursor
+  shows whether it is before the link or in its words. Resting on the ↗ shows the whole address and the title.
+  - **Changing one:** click the ↗, press Enter just before it, or press ⌘K or ⌘E anywhere in the link. The Link dialog
+    changes the address and the title, or removes the link and keeps its words. Only what changed is written.
+  - **Never half a link:** Backspace after the ↗ takes the link away and keeps the words, and so does deleting, cutting,
+    or typing over a selection that ends inside one; it is one Undo step. At the start of the words Backspace deletes
+    what is before the link, not the link.
+  - **While an address is being typed** (after ⌘K, or by hand inside `(…)`), the link stays as written until the cursor
+    leaves the address: a chip there would take the cursor in with it.
+  - **Left as written:** reference links (`[words][label]`) and their definitions, bare addresses, `<https://…>`, images,
+    a link with no address yet, and a link in code, math, an HTML tag, or a `{…}` marker's options. A table is a card, so
+    its links are in it. Links aren't dragged as chips: select, cut, and paste one, and its Markdown goes along.
+  - `src/editor/links.js` finds them and `link-dialog.js` is the dialog. Try it: `demo/editor/?sample=links`;
+    `test/links.test.js`, and `test/browser/links.check.cjs` (Chromium and WebKit).
 - **The markers as written:** View, then **Tidy: markers as chips**, turns it off and on. The choice is
   remembered in that browser.
 - **Turning it on:** give the editor CodeMirror, vendored with draft.inator:
@@ -1838,18 +2208,18 @@ is shown.
   extensions like it to stay out (`data-gramm="false"` and its newer spellings), since they read markers and LaTeX as
   mistakes. Ordinary fields, such as a caption, keep it. Turning the switch on lets it check the text.
 - **Security policy:** the pane lives in a shadow root, where CodeMirror adds its styles as a constructed stylesheet,
-  which `style-src 'self'` allows. Its look is `src/editor/tidy.css`, coloured by the page's `--di-*` variables.
+  which `style-src 'self'` allows. Its look is `src/editor/tidy.css`, colored by the page's `--di-*` variables.
 - Try it: `demo/editor/` (and `?tidy=off` for the plain text box).
 
 ## Proofread view
 
-Grammarly is off in the text pane because it reads markers and maths as mistakes, and its fixes can break them.
+Grammarly is off in the text pane because it reads markers and math as mistakes, and its fixes can break them.
 **Proofread** (View, then **Proofread: just the prose**) gives it the prose alone: each paragraph, heading, list item,
 quote, and footnote in a box of its own (`contenteditable`, with Grammarly and spelling checks allowed). Code, tables,
 figure lines, displayed equations on lines of their own, HTML blocks, rules, and front matter aren't shown.
 
 - **Kept pieces.** Inside a box, every piece of structure is kept out of reach: citations, figures, and references as
-  the words Tidy view gives their chips (*(Bell 1992, 94)*, *Eq. 2*), inline maths as *(maths)* (or itself when it's
+  the words Tidy view gives their chips (*(Bell 1992, 94)*, *Eq. 2*), inline math as *(math)* (or itself when it's
   a short name such as *n*), inline code as its text, bare addresses as themselves. These are non-editable words
   Grammarly can read around. Marks with nothing to read (a link's `[` and `](address)`, emphasis `**` and `*`, a
   footnote's `[^1]`, HTML tags) are empty, non-editable spans, so Grammarly sees just the words. A line break inside a
@@ -1862,11 +2232,19 @@ figure lines, displayed equations on lines of their own, HTML blocks, rules, and
 - **Nothing guessed.** If a kept piece is deleted, copied, moved, or changed, that box is marked at once and is not
   written back; **Restore this paragraph** puts it back as it was. Done asks once more before leaving with marked
   boxes, then writes the rest. **Discard changes** leaves without writing.
+- **Access passages** (#195): with the app's access conditions, Proofread shows the copy the preview control shows. An
+  inline passage's wording for that copy is prose in its sentence, its markers and other wordings non-editable
+  marks kept exactly; what is typed there is written quoted (`"`, `\`, and braces escaped). A block's parts that
+  copy doesn't read aren't shown, so a reviewer copy has no author branch. Choose another copy in the bar to proofread
+  its wording. Without access conditions, a passage is one kept piece, as before.
 - Nothing is sent anywhere: Grammarly is the writer's own extension, reading the page. The view writes nothing new
   into a page (no data-contract change).
-- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`).
+- Try it: `demo/editor/` (and `?tidy=off`, `?sample=equations`, `?sample=access`, `?sample=anonymity`, `?sample=private`).
 
 ## Importing a Word file
+
+From Google Docs (its Word export, a paste, or a host's own source), what converts, the import review, comments, and
+how a host adds File → Google Docs… with its own sign-in: [Importing from Google Docs](import-google-docs.md).
 
 **File → Import a file…** (called Open a file until 24 Dec 2026) brings in a Word file (`.docx`, as Word, Google Docs, and LibreOffice save it), or a
 Markdown or text file, as one undoable step. If the article already has text, it asks first: replace the article, or
@@ -1875,8 +2253,8 @@ paragraphs, headings, italics and bold, lists, and links' text, and turns **Word
 inline, `$$…$$` displayed; Google Docs exports its equations the same way). An equation set on a line of its own
 inside an ordinary paragraph, as Google Docs does it (tabs to center it, part of it typed as text, "(Eq 3)" at the end),
 becomes one displayed equation, and its number a label (`{#eq:3}`). An equation typed as plain text with a number is
-named, since it can't become maths on its own. What it can't carry (a table inside a table, pictures set inside a
-line of text or a table, text boxes, charts, and any maths it doesn't recognise) is named in the result line, never
+named, since it can't become math on its own. What it can't carry (a table inside a table, kept as text in its cell; pictures set inside a
+line of text or a table, text boxes, charts, and any math it doesn't recognize) is named in the result line, never
 dropped silently.
 
 **Figures and their captions.** A picture on a paragraph of its own, or floating beside text (anchored), becomes a
@@ -1889,7 +2267,7 @@ its picture, or every one above) and Word's own numbers. The figure gets a label
 the document refers to that caption (a Word cross-reference: a REF field to the caption's bookmark), and only when the
 editor would number it the same; those cross-references then become `{ref fig:2}`, and the caption loses its
 "Figure 2." (the editor draws it). Without a label the caption keeps its "Figure 2." as written. Table captions marked
-the same way, above or below a table, become the table's title (`{table title:"…"}`, labelled `tab:` when referred
+the same way, above or below a table, become the table's title (`{table title:"…"}`, labeled `tab:` when referred
 to), when Word's number matches the table's place.
 
 A caption that's only probable is never attached: a plain paragraph starting "Figure 3" near a picture (a paper that
@@ -1914,7 +2292,7 @@ takes back the last attaching, and the item comes back. Nothing is attached with
 "Figure 2" stays in the caption as written unless the editor numbers the figure itself, which it does only for a
 figure with a label: a figure that already has one loses its "Figure 2." (or "Fig. 2:"), and **Number it** gives a
 figure a label (`fig:2`, or the next free one) so it loses it too. The dialog says which, and why, for each, and warns
-when the editor's number would differ from the file's (it counts only labelled figures). A table's "Table 3" line and
+when the editor's number would differ from the file's (it counts only labeled figures). A table's "Table 3" line and
 title become its `title:` (titled tables are always numbered, so "Table 3." comes off) and a legend under it its
 `caption:`, the table's other options kept. A caption between two pictures that its number doesn't settle is offered
 with a choice of whose it is. Text with a brace that doesn't close is shown but can't be attached there (it would
@@ -1987,7 +2365,7 @@ const { frontMatter, body } = splitFrontMatter(fileText);
 
 For a site that uses Sveltia's editorial workflow, `src/editor/github.js` saves where Sveltia would, so its
 Workflow view shows these drafts as its own. One branch per entry, `cms/<collection>/<slug>`, and one draft pull
-request labelled `sveltia-cms/draft`; later saves add commits to it. It never merges.
+request labeled `sveltia-cms/draft`; later saves add commits to it. It never merges.
 
 ```js
 import { createWorkflowSaver, SaveConflict } from '/admin/draft-inator/editor/github.js';
@@ -2006,7 +2384,7 @@ writer's; the site decides where it comes from (for a Sveltia site, the one Svel
 
 ## Matching the site
 
-Set the editor's colours on its box; everything else follows:
+Set the editor's colors on its box; everything else follows:
 
 ```css
 #edit-here.di-editor { --di-accent: #2f5d47; --di-accent-ink: #fff; --di-bg: #f3f5f1; --di-surface: #fff;
@@ -2027,28 +2405,29 @@ object itself (`{ math: katex }`), not `mountEditor`'s `{ katex }`.
 
 ## Using it
 
-- **The menu bar** (just above the buttons) holds everything; the two rows of buttons under it are shortcuts. It's a real
+- **The menu bar** (just above the buttons) holds everything; the rows of buttons under it are shortcuts. It's a real
   menu bar: Left and Right move between menus, Down opens one, Escape closes it, and each item shows its shortcut.
   - **File:** New and Open… (where the host has them), Import a file, Import citations, Save (⌘S), Export (Markdown,
     HTML, PDF by Print), and Print, as the host allows (see The File menu).
   - **View:** Arrangement (a submenu: side by side, stacked, write only, or preview only); Tidy (markers as chips);
-    Toolbar ▸ (the buttons on or off, the menus staying; Customize… for which buttons each row shows); Grammarly, when its extension is installed (the page shows it);
+    Show toolbar (the buttons on or off, the menus staying); Customize toolbar… (which buttons each row shows, and the rows' order); Grammarly, when its extension is installed (the page shows it);
     plain, for nothing but the text (Escape leaves); Proofread, the prose alone for Grammarly (see above).
   - **Format:** headings 1 to 3 | bold, italic, strikethrough, superscript, subscript | link, code, and code block |
     bulleted list, numbered list, and quote.
-  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Horizontal rule, Break (a submenu:
+  - **Insert:** Equation, Figure, Table | Footnote, Citation, Cross-reference, Comment | Access… (with the app's
+    access conditions; menu only) | Horizontal rule, Break (a submenu:
     page, column, section, or stop wrapping), Box | and, with Tidy off, Edit the block at the cursor.
-- **The buttons:** row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
-  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Box),
+- **The buttons**, over the text (the preview's are in [its own bar](#the-previews-bar)): row one formats (heading | bold, italic, strikethrough, superscript, subscript | link, code | lists,
+  quote); row two inserts (Equation, Figure, Table | Footnote, Citation, Cross-ref, Comment | Horizontal rule, Page break, Space, Line break, Box),
   with Edit when Tidy is off. Both are drawn from the menus' own layout, so they keep the menus' order and groups, and
   the menu items show the same icons (see Commands and the toolbar). On a narrow screen a row wraps at its dividers.
 - **Citation** and **Figure** open the blocks' own forms. With the cursor in a citation, a figure, an equation, a
   reference, or on a break's line, **Edit** (Ctrl+E) opens it.
 - **Break** (Insert menu only, a submenu) puts `{break page}`, `{break column}`, or `{break section}` on a line of
-  its own at the cursor. The preview shows a labelled rule for each (dashed, dotted, double), and a section with
+  its own at the cursor. The preview shows a labeled rule for each (dashed, dotted, double), and a section with
   columns shows its columns; printing, or saving as a PDF, breaks there and leaves the marker out. In Tidy view each
   is a chip ("Section break · new page · 2 columns"); clicking it, or Enter just before it, opens the Break dialog:
-  the kind, a section's start (new page, continuous, odd, or even page) and columns (1 to 6), what it writes, and
+  the kind, a section's start (new page, continuous, odd, or even page) and columns (1 to 6), and with two or more, the gap beside them (a number alone is read in the writer's units) and a line; its first page and what it writes, folded away; and
   Save (once something changes), Delete (takes out the line), or Cancel. With Tidy off, Edit (Ctrl+E) on the line
   opens it. Options the dialog doesn't know are kept. `src/editor/breaks.js` finds, draws, and writes them, for a
   JavaScript site; the HTML, the columns wrapper, and the print rules are in the data contract ("Breaks").

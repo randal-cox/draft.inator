@@ -17,7 +17,11 @@
 // pages itself, and File → Print prints those when a document needs what CSS can't do.
 
 import { BOX_CSS, checkBoxOption } from './box.js';
+import { LINE_BREAK_CSS } from './spaces.js';
+import { figureWidthCSS } from './figure-width.js';
+import { columnStyleCSS } from './column-style.js';
 import { ALIGN_CSS } from './align.js';
+import { lengthMM, paperSizeName, validValue } from './document.js';
 import { pageBoxCSS, htmlSections, usesSection, formatDate } from './pages.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,21 +44,90 @@ const LENGTH = /^(?:0|\d+(?:\.\d+)?(?:mm|cm|in|pt|pc|px))$/;
  * The page: its size and margins. From the document's settings (`page.size` and `page.margin.*`, docs/document-settings.md,
  * "Page"), where they say more than "auto" and "the paper's own"; then the given page (a host's print options); then
  * the locale: Letter in the US, Canada, and the other countries that use it, A4 everywhere else.
- * @param {{ page?: { size?: string, margin?: string | { top, right, bottom, left } }, settings?: object, locale?: string }} [given]
+ * A `custom` size takes its `width` and `height` as written; without both, in a size paper can have, it is left aside as
+ * "auto" is. Landscape (`page.orientation`) puts the longer side across; the margins stay on the sides they name.
+ * @param {{ page?: { size?: string, width?: string, height?: string, margin?: string | { top, right, bottom, left } }, settings?: object, locale?: string }} [given]
  * @returns {{ size: string, width: string, height: string, margin: { top: string, right: string, bottom: string, left: string } }}
+ *   `size` is the page in words: "Letter", "Letter, landscape", or "11 × 13 in".
  */
 export function pageSetup({ page, settings, locale } = {}) {
   const doc = settings && typeof settings.page === 'object' && settings.page ? settings.page : {};
   const host = page && typeof page === 'object' ? page : {};
   const region = (/[-_]([A-Za-z]{2})\b/.exec(String(locale || '')) || [])[1];
   const byLocale = region && LETTER_REGIONS.has(region.toUpperCase()) ? 'letter' : 'a4';
-  const paper = PAPER[String(doc.size || '').toLowerCase()] || PAPER[String(host.size || '').toLowerCase()] || PAPER[byLocale];
+  const paper = paperOf(doc) || paperOf(host) || PAPER[byLocale];
+  const turned = doc.orientation === 'landscape' && lengthMM(paper.width) < lengthMM(paper.height);
+  const [width, height] = turned ? [paper.height, paper.width] : [paper.width, paper.height];
   const sides = ['top', 'right', 'bottom', 'left'];
   const ok = v => typeof v === 'string' && LENGTH.test(v.trim()) ? v.trim() : null;
   const side = (m, s) => ok(typeof m === 'object' && m ? m[s] : m);
   const margin = Object.fromEntries(sides.map(s => [s, side(doc.margin, s) || side(host.margin, s) || (typeof paper.margin === 'object' ? paper.margin[s] : paper.margin)]));
-  return { size: paper.name, width: paper.width, height: paper.height, margin };
+  return { size: paper.name ? paper.name + (turned ? ', landscape' : '') : paperSizeName(width, height), width, height, margin };
 }
+
+// A page group's paper: one of PAPER, or a custom one (no name of its own); null when it names none. A custom paper's
+// own margins are an inch (25 mm), and less on a small one, in proportion (18 mm on one the size of A5).
+function paperOf(p) {
+  const size = String(p.size || '').toLowerCase();
+  if (size !== 'custom') return Object.hasOwn(PAPER, size) ? PAPER[size] : null;
+  const [width, height] = ['width', 'height'].map(k => (typeof p[k] === 'string' && p[k].trim() && validValue('page.' + k, p[k].trim()) ? p[k].trim() : null));
+  if (!width || !height) return null;
+  const short = Math.min(lengthMM(width), lengthMM(height));
+  return { width, height, margin: short < 180 ? `${Math.round(short * 0.12)}mm` : width.endsWith('in') ? '1in' : '25mm' };
+}
+
+/** The room a page leaves for its text inside the margins, in millimeters: { width, height } (0 when there is none). */
+export function textRoom({ width, height, margin: m }) {
+  const room = (all, a, b) => Math.max(0, lengthMM(all) - (lengthMM(a) ?? 0) - (lengthMM(b) ?? 0));
+  return { width: room(width, m.left, m.right), height: room(height, m.top, m.bottom) };
+}
+
+/** On a short page, pictures no taller than most of it, so one and its caption fit (elsewhere PRINT_CSS's 13 cm holds). */
+export function shortPageCSS(setup) {
+  const most = Math.floor(textRoom(setup).height * 0.8);
+  return most > 0 && most < 130 ? `.di-paper .fig img { max-height: ${most}mm; }` : '';
+}
+
+/**
+ * Landscape pages drawn as sheets (paginate.js, comment-notes.js), for a browser that prints them on upright paper:
+ * WebKit (Safari, 27.2) ignores `@page { size }` and prints on the print window's paper, upright unless the writer
+ * chooses Landscape there. Each sheet is turned a quarter, so it fills the upright paper. The body's width is the test,
+ * by a container query: `(orientation)` and `(width)` answer for the print frame there, not for the paper. WebKit gives
+ * a page 1.25 CSS pixels a point, then widens it to what it holds: for Letter, 765 px upright (816 once turned) and
+ * 990 px lying, so the line is just past the sheet's shorter side. A browser that honors the size never meets it.
+ * Nearly square paper is left as it is. The scale keeps rounding from running a sheet onto a page after it.
+ */
+export function turnedPrintCSS(setup) {
+  const w = lengthMM(setup.width), h = lengthMM(setup.height), mm = n => `${Math.round(n * 1000) / 1000}mm`;
+  if (!(w > h * 1.15)) return '';
+  return `
+@media print {
+  body { container-type: inline-size; }
+  @container (max-width: ${mm(h * 1.04)}) {
+    .di-sheets > :is(.di-sheet, .di-noted) { transform: translateX(${mm(h)}) rotate(90deg) scale(.995); transform-origin: 0 0; margin: 0 ${mm(h - w)} ${mm(w - h - 1)} 0; }
+    .di-sheets > .di-noted-more { width: ${mm(h)}; }
+  }
+}`;
+}
+
+/**
+ * The paper to choose in the print window, in words ("11 × 13 in", "A5"), where the browser can't say it itself and the
+ * page isn't on the locale's everyday paper; '' when it is. Upright, as print windows list paper.
+ */
+export function paperToChoose(setup, locale) {
+  const sides = s => [lengthMM(s.width), lengthMM(s.height)].sort((a, b) => a - b), own = sides(setup), usual = sides(pageSetup({ locale }));
+  if (own.every((v, i) => Math.abs(v - usual[i]) < 1)) return '';
+  const named = Object.values(PAPER).find(p => sides(p).every((v, i) => Math.abs(v - own[i]) < 0.5));
+  return named ? named.name : lengthMM(setup.width) > lengthMM(setup.height) ? paperSizeName(setup.height, setup.width) : paperSizeName(setup.width, setup.height);
+}
+
+/**
+ * The Paper size setting's first choice in words, with the paper it gives here: "Automatic (Letter)". The same in the
+ * preview's bar and in Document settings.
+ * @param {(settings: object) => { size: string }} setupFor  The page some settings give (pageSetup, with the host's
+ *   page and the locale).
+ */
+export const automaticPaper = setupFor => `Automatic (${setupFor({ page: { size: 'auto' } }).size})`;
 
 /** The serif text face, from fonts already on the reader's system: nothing is fetched. */
 export const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, "Bitstream Charter", "Sitka Text", Cambria, "Noto Serif", "DejaVu Serif", Georgia, serif';
@@ -82,7 +155,7 @@ body { margin: 0; background: #fff; color: #000; }
 .di-paper blockquote p { text-indent: 0; }
 .di-paper :is(h1, h2, h3, h4, h5, h6) { font-family: ${SERIF}; color: #000; break-after: avoid-page; break-inside: avoid; hyphens: manual;
   text-align: left; line-height: 1.25; }
-/* Keep a heading with the start of what follows (Chromium honours break-after: avoid only partly). */
+/* Keep a heading with the start of what follows (Chromium honors break-after: avoid only partly). */
 .di-paper :is(h2, h3, h4, h5, h6)::after { content: ""; display: block; height: 3.5em; margin-bottom: -3.5em; }
 .di-paper h1 { font-size: 18pt; font-weight: 600; text-align: center; margin: 0 0 1.4em; line-height: 1.2; text-wrap: balance; }
 .di-paper h2 { font-size: 12pt; font-weight: 700; margin: 1.5em 0 .5em; }
@@ -106,7 +179,7 @@ body { margin: 0; background: #fff; color: #000; }
 .di-paper .fig { margin: 1.1em auto; text-align: center; }
 .di-paper .fig img { display: block; margin: 0 auto; width: auto; max-width: 100%; max-height: 13cm; height: auto; border-radius: 0; }
 .di-paper .fig.width-third { width: 33.333%; } .di-paper .fig.width-half { width: 50%; }
-.di-paper .fig.width-two-thirds { width: 66.666%; } .di-paper .fig:is(.width-full, .align-full, .align-wide) { width: 100%; margin-inline: 0; }
+.di-paper .fig.width-custom { width: var(--di-fig-width, auto); max-width: 100%; } .di-paper .fig.width-two-thirds { width: 66.666%; } .di-paper .fig:is(.width-full, .align-full, .align-wide) { width: 100%; margin-inline: 0; }
 .di-paper .fig.align-left:not(.wrap) { margin-left: 0; } .di-paper .fig.align-right:not(.wrap) { margin-right: 0; }
 .di-paper .fig.align-left.wrap { float: left; margin: .2em 1.2em .6em 0; }
 .di-paper .fig.align-right.wrap { float: right; margin: .2em 0 .6em 1.2em; }
@@ -193,7 +266,7 @@ export const PRINT_BOX_CSS = `
 .di-paper .di-box-float-left.di-box-width-full, .di-paper .di-box-float-right.di-box-width-full { width: auto; max-width: 100%; }
 `.trim();
 
-const BOX_VALUE = /\sdata-di-box-(border|colour|fill|radius|padding|width)="([^"]*)"/g;
+const BOX_VALUE = /\sdata-di-box-(border|color|fill|radius|padding|width)="([^"]*)"/g;
 const unescapeAttr = v => v.replace(/&(?:quot|#34|#x22);/gi, '"').replace(/&(?:#39|#x27|apos);/gi, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /**
@@ -238,7 +311,7 @@ export function printCSS(o = {}) {
   const p = pageSetup(o);
   const m = p.margin;
   const face = SERIF.replace(/"/g, "'");
-  const values = boxValueCSS(o.article);
+  const values = [boxValueCSS(o.article), figureWidthCSS(o.article), columnStyleCSS(o.article)].filter(Boolean).join('\n');
   const { sections, named } = printSections(o);
   const pages = pageBoxCSS(o.settings, { setup: p, title: runningTitle(o), date: formatDate(o.date, o.locale), author: o.author || '',
     sections, named, pageNumbers: o.pageNumbers !== false, face });
@@ -246,7 +319,9 @@ export function printCSS(o = {}) {
   return `${PRINT_CSS}
 ${BOX_CSS.trim()}
 ${PRINT_BOX_CSS}
+${LINE_BREAK_CSS}
 ${ALIGN_CSS.trim()}${values ? '\n' + values : ''}${sectionRules}
+${shortPageCSS(p)}
 ${pages}
 @media screen {
   html { background: #e9e7e3; }
@@ -273,6 +348,10 @@ export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
   // A box copied from the preview carries its custom values twice: as data-di-box-* (kept: printCSS turns them into
   // rules) and as the style attribute applyBoxStyles set there, which a strict CSP refuses in the print frame.
   out = out.replace(/<aside class="di-box\b[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
+  // A figure's percentage width likewise (figure-width.js: data-di-fig-width stays, for figureWidthCSS).
+  out = out.replace(/<figure\b[^>]*\sdata-di-fig-width="[^"]*"[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
+  // And a gap between columns (column-style.js: data-di-column-gap stays, for columnStyleCSS).
+  out = out.replace(/<div class="di-columns\b[^>]*>/g, tag => tag.replace(/\sstyle="[^"]*"/g, ''));
   out = out.replace(/\s(?:role="button"|aria-haspopup="[^"]*"|aria-expanded="[^"]*"|tabindex="-?\d+")/g, '');
   // Footnotes (markdown-extras.js): <div class="footnote">\n<hr>\n<ol>…</ol>\n</div>, at the very end.
   const notes = /<div class="footnote">\s*<hr>\s*(<ol>[\s\S]*?<\/ol>)\s*<\/div>/.exec(out);
@@ -294,8 +373,8 @@ export function paperArticle(html, { notesHeading = 'Notes' } = {}) {
  * @param {string} [o.title]  The document's title (its <title>, and the running head).
  * @param {string} [o.lang]  Its language (default 'en'); hyphenation follows it.
  * @param {object} [o.settings]  The document's settings (resolveDocument's result).
- * @param {{ size?: string, margin?: string|object }} [o.page]  Paper size ('A4', 'Letter', 'Legal', 'A5') and margins
- *   (one CSS length, or { top, right, bottom, left }). Default: by locale.
+ * @param {{ size?: string, width?: string, height?: string, margin?: string|object }} [o.page]  Paper size ('A4',
+ *   'Letter', 'Legal', 'A5', or 'custom' with a width and height, CSS lengths) and margins (one CSS length, or { top, right, bottom, left }). Default: by locale.
  * @param {string} [o.locale]  For the default paper size ('en-US' → Letter; default A4).
  * @param {boolean} [o.urls]  Print each web link's address after its words (default false: the words alone).
  * @param {boolean} [o.referencesNumbered]  The references as a numbered list (numeric citation styles); default a

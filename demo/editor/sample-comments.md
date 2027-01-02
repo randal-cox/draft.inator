@@ -1,8 +1,8 @@
 # The drowned chapel
 
-The road ends at a flooded nave. {comment id:k3x9}Grey water laps the lowest pews, and {comment id:m7q2}somewhere beneath it a bell is still hanging{comment end | id:k3x9}. Read the box aloud when the party first sees the water{comment end | id:m7q2}.
+The road ends at a flooded nave. {comment id:k3x9}Gray water laps the lowest pews, and {comment id:m7q2}somewhere beneath it a bell is still hanging{comment end | id:k3x9}. Read the box aloud when the party first sees the water{comment end | id:m7q2}.
 
-{box | title:"Read aloud" | border:2 | style:solid | fill:parchment | colour:parchment | width:40% | float:right}
+{box | title:"Read aloud" | border:2 | style:solid | fill:parchment | color:parchment | width:40% | float:right}
 Black water fills the chapel to the knees of the saints. {comment id:p4n8}As you watch, it shivers, and from deep
 below comes a single, patient toll.{comment end | id:p4n8}
 {box end}

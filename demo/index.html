@@ -1,50 +1,84 @@
 <!doctype html>
+<!-- Written by site/kit/build.mjs from site/. Change it there. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
-  <title>draft.inator demos</title>
-  <link rel="stylesheet" href="assets/demo.css">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <title>Gallery · Draft.inator</title>
+  <meta name="description" content="Examples of draft.inator, each opening the real editor.">
+  <link rel="icon" href="../site/icon.svg">
+  <link rel="stylesheet" href="../site/kit/masthead.css">
+  <link rel="stylesheet" href="../site/kit/kit.css">
+  <script src="../site/kit/kit.js" defer></script>
 </head>
-<body>
-<header class="site">
-  <p class="kicker"><a href="https://github.com/randal-cox/draft.inator">draft.inator</a></p>
-  <h1>Try draft.inator</h1>
-  <p class="lede">An article editor for sites whose pages live in a git repository: Markdown with citations and
-    figures, a live preview, and the page's details, saved as a pull request. These pages run its real code in your
-    browser. Nothing is sent anywhere.</p>
-</header>
-<main>
-  <section class="hero" aria-labelledby="hero-title">
-    <div>
-      <h2 id="hero-title">Start here: the editor</h2>
-      <p>A sample essay with its details (title, authors, topics, card image) above the text, citations and figures in
-        it, and the page as readers will see it beside you. Change anything; Save says what it would write.</p>
-    </div>
-    <a class="go" href="editor/">Open the editor</a>
-  </section>
-  <h2>More to try</h2>
-  <div class="cards">
-    <a class="card" href="editor/?sample=import"><strong>Importing citations</strong>An essay with citations typed out by
-      hand and a reference list, as if pasted from a word processor. Choose "Import citations".</a>
-    <a class="card" href="site/"><strong>Editing inside a site</strong>The same editor in a box on a site's own page, with its
-      menus still in view. Choose "Edit this page".</a>
-    <a class="card" href="sveltia/"><strong>In Sveltia CMS</strong>The Cite and Figure blocks in Sveltia's own editor, on a
-      sample site. Insert a figure, upload an image, cite a work. Changes stay in your browser.</a>
-    <a class="card" href="cite.html"><strong>The Cite block</strong>Open a citation, change it in the form, and save
-      it back, and see that nothing but its note changes.</a>
-    <a class="card" href="tools.html"><strong>The build tools</strong>Keep notes current, total the tags writers give,
-      and make the works list, on a sample site.</a>
-  </div>
-  <h2>Where to go next</h2>
-  <ul>
-    <li><a href="../docs/getting-started.html">Getting started</a>: add draft.inator to a Sveltia site, step by step.</li>
-    <li><a href="../docs/writers.html">For writers</a>: citing a work in the editor.</li>
-    <li><a href="../docs/citation-inator.html">draft.inator and citation.inator</a>: how the two fit together.</li>
-    <li><a href="../docs/tools.html">The build tools</a> in full.</li>
-  </ul>
-</main>
-<footer class="site">draft.inator · MIT · <a href="https://github.com/randal-cox/draft.inator">Source on GitHub</a></footer>
+<body class="gallery">
+  <header class="mast">
+    <a class="skip" href="#main">Skip to content</a>
+    <a class="brand" href="../">
+      <img src="../site/mark.svg" alt="" width="50" height="50">
+      <span><strong>Draft.inator</strong><small>Write it, cite it, publish it.</small></span>
+    </a>
+    <nav aria-label="Site">
+      <a href="../demo/">Gallery</a>
+      <a href="../try/">Try it</a>
+      <details class="menu">
+        <summary>Docs</summary>
+        <ul>
+          <li><a href="../docs/writers.html"><strong>For writers</strong><small>Every menu, block, and shortcut</small></a></li>
+          <li><a href="../docs/integration.html"><strong>Embed the editor</strong><small>Put it in your own app, step by step</small></a></li>
+          <li><a href="../docs/getting-started.html"><strong>Add it to Sveltia</strong><small>The blocks, on a Sveltia site</small></a></li>
+          <li><a href="../docs/api.html"><strong>Reference</strong><small>Every option, export, and event</small></a></li>
+          <li><a href="../docs/"><strong>All the docs</strong><small>Each document, and what it’s for</small></a></li>
+        </ul>
+      </details>
+      <a class="cite-link" href="../site/cite.html"><img src="../site/kit/cite-mark.svg" alt="" width="36" height="36"><span>How to cite</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="wrap top">
+      <h1>Gallery</h1>
+      <p class="lede">Every picture opens the real editor on that example. Change anything you like: nothing is sent
+        anywhere.</p>
+      <h2>Publish an article</h2>
+      <ul class="cards">
+        <li><a href="../demo/example.html?show=article"><img loading="lazy" src="../site/shots/article.jpg" width="1280" height="800" alt=""><strong>A scientific article</strong><span>John Snow’s cholera map, with real numbers, a table, an equation, footnotes, and endnotes.</span></a></li>
+        <li><a href="../demo/example.html?show=paper"><img loading="lazy" src="../site/shots/paper.jpg" width="1280" height="800" alt=""><strong>The same article, on paper</strong><span>Numbered pages, two columns, and a heading on every sheet. The words haven’t changed.</span></a></li>
+        <li><a href="../demo/example.html?show=review"><img loading="lazy" src="../site/shots/review.jpg" width="1280" height="800" alt=""><strong>Send it out for anonymous review</strong><span>Sherlock Holmes has written a paper on cigar ash. He can’t stop mentioning himself. Choose Tools, then Check anonymity.</span></a></li>
+        <li><a href="../demo/example.html?show=readers"><img loading="lazy" src="../site/shots/readers.jpg" width="1280" height="800" alt=""><strong>Different words for different readers</strong><span>One study, with a note for reviewers and another for the editor. Choose who you are in Previewing.</span></a></li>
+        <li><a href="../demo/example.html?show=typed"><img loading="lazy" src="../site/shots/typed.jpg" width="1280" height="800" alt=""><strong>Import typed citations</strong><span>An essay from a word processor, its citations written out by hand. Choose Import citations.</span></a></li>
+        <li><a href="../demo/example.html?show=equations"><img loading="lazy" src="../site/shots/equations.jpg" width="1280" height="800" alt=""><strong>Equations that keep count</strong><span>How Kepler’s law weighs the Sun. Move an equation, and every number follows.</span></a></li>
+        <li><a href="../demo/example.html?show=figures"><img loading="lazy" src="../site/shots/figures.jpg" width="1280" height="800" alt=""><strong>Live figures</strong><span>Why an octave sounds like the same note, in charts the page draws. Click one to change it.</span></a></li>
+      </ul>
+      <h2>Write together, and other kinds of pages</h2>
+      <ul class="cards">
+        <li><a href="../demo/example.html?show=comments"><img loading="lazy" src="../site/shots/comments.jpg" width="1280" height="800" alt=""><strong>Comments</strong><span>The Mad Tea-Party, with notes from the Hatter, the March Hare, and a sleepy Dormouse.</span></a></li>
+        <li><a href="../demo/example.html?show=history"><img loading="lazy" src="../site/shots/history.jpg" width="1280" height="800" alt=""><strong>Who wrote what</strong><span>An essay with a past: see each person’s words, and compare versions. Look in Tools.</span></a></li>
+        <li><a href="../demo/example.html?show=book"><img loading="lazy" src="../site/shots/book.jpg" width="1280" height="800" alt=""><strong>A book chapter</strong><span>The Time Machine, set in real pages with the title at the top.</span></a></li>
+        <li><a href="../demo/example.html?show=game"><img loading="lazy" src="../site/shots/game.jpg" width="1280" height="800" alt=""><strong>A game module</strong><span>A drowned chapel, with a box to read aloud and a note for the referee.</span></a></li>
+        <li><a href="../demo/example.html?show=site"><img loading="lazy" src="../site/shots/site.jpg" width="1280" height="800" alt=""><strong>Inside a site</strong><span>The editor on a site’s own page, with the site’s menus still there. Choose “Edit this page”.</span></a></li>
+      </ul>
+    </section>
+    <section class="wrap more" aria-labelledby="more">
+      <h2 id="more">Smaller things</h2>
+      <ul>
+        <li><a href="../demo/example.html?show=essay">The test essay</a>. A citation, a figure, a table, and an equation of every kind.</li>
+        <li><a href="../demo/example.html?show=details">Page details</a>. Title, authors, topics, and card image above the text.</li>
+        <li><a href="../demo/example.html?show=columns">Two columns</a>. With a box that goes on in the next one.</li>
+        <li><a href="../demo/example.html?show=title-page">A title page</a>. Centered and right-aligned.</li>
+        <li><a href="../demo/example.html?show=links">Links</a>. With their addresses tucked away.</li>
+        <li><a href="../demo/example.html?show=spaces">Spaces and line breaks</a>. Ones you can see.</li>
+        <li><a href="../demo/example.html?show=limit">Word limits</a>. And the meter that watches them.</li>
+        <li><a href="../demo/example.html?show=members">A part for members only</a>. Workshop notes, with a passage for some.</li>
+        <li><a href="../demo/example.html?show=notes">A notes editor</a>. The same editor, kept small.</li>
+        <li><a href="../demo/example.html?show=sveltia">In Sveltia CMS</a>. The Cite and Figure blocks in Sveltia’s own editor.</li>
+        <li><a href="../demo/example.html?show=cite-block">The Cite block</a>. By itself.</li>
+        <li><a href="../demo/example.html?show=tools">The build tools</a>. On a sample site.</li>
+      </ul>
+    </section>
+  </main>
+  <footer class="foot">
+    <nav aria-label="About Draft.inator"><a href="../CHANGELOG.html">What’s new</a> <a href="../docs/roadmap.html">Milestones</a> <a href="../site/built-with.html">Built with</a> <a href="../site/license.html">License</a> <a href="https://github.com/randal-cox/draft.inator">GitHub</a> <a href="https://github.com/randal-cox/draft.inator/issues">Report a problem</a></nav>
+  </footer>
 </body>
 </html>

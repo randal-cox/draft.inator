@@ -1,4 +1,4 @@
-/* draft.inator: Tidy view's text pane (tidy.js), inside its shadow root. Colours come from the page's --di-* variables. */
+/* draft.inator: Tidy view's text pane (tidy.js), inside its shadow root. Colors come from the page's --di-* variables. */
 :host { display: block; height: 100%; }
 
 /* CodeMirror's essential layout, here as well as in the styles it adds itself, since some browsers (Safari under a
@@ -30,13 +30,13 @@
 /* The ring only when the keyboard brought focus here (editor.js sets di-ring on the host), not after a click or a
    menu chosen with the mouse, where it flashed on and off. */
 :host(.di-ring) .di-tidy.cm-focused { box-shadow: inset 0 0 0 2px var(--di-focus); }
-.di-tidy .cm-scroller { overflow: auto; font-family: var(--di-mono, ui-monospace, monospace); font-size: var(--di-tidy-font, .92rem);
+.di-tidy .cm-scroller { overflow: auto; font-family: var(--di-mono, ui-monospace, monospace); font-size: calc(var(--di-tidy-font, .92rem) * var(--di-text-zoom, 1));
   line-height: var(--di-tidy-leading, 1.65); }
 .di-tidy .cm-content { box-sizing: border-box; width: 100%; max-width: var(--di-tidy-measure, none); margin: 0 auto;
   padding: var(--di-tidy-top, 1.1rem) 1.25rem 1.1rem; caret-color: var(--di-ink); }
 .di-tidy .cm-line { padding: 0; }
 
-/* The chips: a citation in its own words, a figure by its caption, maths drawn. */
+/* The chips: a citation in its own words, a figure by its caption, math drawn. */
 .di-tidy-chip { font: .95em/1.3 var(--di-sans, system-ui, sans-serif); border: 1px solid var(--di-line); border-radius: 999px;
   padding: .05em .55em; margin: 0 .1em; background: var(--di-bg); cursor: pointer; white-space: nowrap; }
 .di-tidy-chip:hover { border-color: var(--di-accent); }
@@ -66,12 +66,29 @@
 .di-tidy-math, .di-tidy-display { border-style: dashed; padding: 0 .35em; font-family: inherit; }
 .di-tidy-display { display: inline-block; padding: .2em .6em; }
 .di-tidy-ref { border-style: dotted; color: var(--di-accent); }
+/* A link: its words are text, underlined; "[" is a low corner where the underline starts (so the cursor shows which
+   side of it it is on; never a tall bar, which would read as the cursor; a click there goes to the words), and "](address)" a small arrow after them. */
+.di-tidy-link-words { text-decoration: underline; text-decoration-color: var(--di-accent); text-decoration-thickness: 1px; text-underline-offset: .2em; }
+.di-tidy-chip.di-tidy-link-open { display: inline-block; box-sizing: border-box; width: 4px; height: .45em; padding: 0; margin: 0 0 0 1px;
+  border: 0 solid var(--di-accent); border-width: 0 0 1px 1px; border-radius: 0; background: none; vertical-align: -.24em; pointer-events: none; }
+.di-tidy-chip.di-tidy-link { font-size: .72em; line-height: 1; padding: .05em .35em; margin: 0 .05em 0 .15em; color: var(--di-accent); }
 /* A footnote: its mark as the raised number the reader sees; the note's own "[^1]:" as that number, on the line. */
 .di-tidy-footnote { font-size: .72em; line-height: 1; vertical-align: super; padding: .05em .4em; margin: 0 .05em 0 0;
   color: var(--di-accent); font-variant-numeric: tabular-nums; }
 .di-tidy-footnote-def { font-size: .8em; padding: .05em .5em; margin: 0 .3em 0 0; color: var(--di-accent);
   border-radius: 4px; font-variant-numeric: tabular-nums; }
 .di-tidy-footnote-def::before { content: "Note\00A0"; color: var(--di-muted); }
+.di-tidy-access, .di-tidy-access-syntax { border-style: dashed; border-color: var(--di-warn-line, #c27a00); color: var(--di-warn-ink, #6b3d00); background: var(--di-warn-bg, #fff4d6); }
+/* An inline passage's syntax chips sit close to its wordings, which stay text (#203); an escape in a wording (\") is
+   drawn as the character it reads as, underlined with dots so it isn't taken for a typed one. */
+.di-tidy-access-syntax { font-size: .82em; padding: 0 .4em; margin: 0 .05em; }
+/* A marker in a passage that can't be read, and the marker that is the problem (a typo, a value the app doesn't
+   declare): solid, in the error color, so it reads as a problem in light and dark alike, not by color alone. */
+.di-tidy-bad:is(.di-tidy-access, .di-tidy-access-syntax) { border-style: solid; }
+.di-tidy-problem:is(.di-tidy-access, .di-tidy-access-syntax) { border: 1.5px solid var(--di-error, #b3261e); color: var(--di-error, #b3261e);
+  background: color-mix(in srgb, var(--di-error, #b3261e) 10%, var(--di-bg, #fff)); text-decoration: underline wavy var(--di-error, #b3261e); text-underline-offset: .2em; }
+.di-tidy-access-escape { border: 0; border-radius: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit;
+  text-decoration: underline dotted var(--di-muted); text-underline-offset: .2em; }
 /* A table: its grid icon, "Table 1", its title (or headings), and its size, on one line cut short with "…". */
 .di-tidy-table { display: inline-block; max-width: calc(100% - .5em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom;
   border-radius: 8px; padding: .1em .6em .1em .45em; background: var(--di-surface, var(--di-bg)); }
@@ -110,13 +127,16 @@
 .di-tidy-figure .di-tidy-card-body { display: flex; align-items: center; gap: .75rem; min-width: 0; }
 .di-card-thumb { flex: none; width: 5.5rem; height: 4.1rem; object-fit: cover; border-radius: 6px; background: var(--di-surface); border: 1px solid var(--di-line); }
 .di-card-nothumb { display: grid; place-items: center; padding: .25rem; box-sizing: border-box; text-align: center; font-size: .72rem; color: var(--di-muted); }
+.di-card-drawing { display: grid; place-items: center; box-sizing: border-box; padding: .2rem; overflow: hidden; background: var(--di-bg); color: var(--di-ink); }
+.di-card-drawing svg { width: 100%; height: 100%; min-width: 0; min-height: 0; }
 .di-card-text { min-width: 0; }
 .di-card-figcap { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .1rem; }
 .di-card-path { margin-top: .2rem; font-family: var(--di-mono, ui-monospace, monospace); font-size: .74rem; }
 .di-card-head small::before { content: none; }
+.di-card-head small.di-card-kind { margin-left: .1rem; padding: .05rem .45rem; border: 1px solid var(--di-line); border-radius: 999px; font: 500 .7rem/1.4 var(--di-sans); align-self: center; }
 .di-tidy-break { border-style: dashed; color: var(--di-muted); }
 
-/* What Find found (find-dialog.js): every match, and the current one more strongly (the --di-hit-* colours, light
+/* What Find found (find-dialog.js): every match, and the current one more strongly (the --di-hit-* colors, light
    and dark). A match inside a chip marks the whole chip. */
 .di-find-hit { background: var(--di-hit-bg, #ffd84d); color: var(--di-hit-ink, #1d1b18); box-shadow: 0 0 0 1px var(--di-hit-line, #a87c00); border-radius: 2px; }
 .di-find-current { background: var(--di-hit-cur-bg, #ff8c1a); box-shadow: 0 0 0 2px var(--di-hit-cur-line, #9a3412); }
@@ -143,10 +163,26 @@
 .di-tidy-chip.di-tidy-comment-end { border-color: var(--di-comment-line, #b7791f); border-radius: 999px 2px 999px 999px; color: var(--di-muted); font-size: .75em; }
 /* A resolved thread's chips with View → Show resolved comments off: very muted, still whole tags. */
 .di-tidy-chip.di-tidy-comment-hidden { background: none; border-color: transparent; color: var(--di-muted); opacity: .45; font-size: .7em; padding: 0 .15em; }
+
+/* Focus mode (tidy.js, setFocus): lines outside the caret's paragraph dimmed; room below the last line to center it. */
+.di-tidy .cm-line.di-focus-dim { opacity: .32; }
+:host(.di-focus-on) .di-tidy .cm-content { padding-bottom: 45vh; }
 /* Explain this chip: one sentence above the chip (explain.js), after a short delay, on hover or with the cursor just
    before it. Fixed, so it can sit above the pane's edge; the pointer may move onto it. */
 .di-tidy-tip { position: fixed; z-index: 20; max-width: min(26rem, calc(100vw - 16px)); padding: .4em .65em; border: 1px solid var(--di-line);
   border-radius: 6px; background: var(--di-ink, #222); color: var(--di-bg, #fff); font: .82rem/1.35 var(--di-sans, system-ui, sans-serif);
-  box-shadow: 0 4px 14px rgb(0 0 0 / .22); white-space: normal; }
+  box-shadow: 0 4px 14px rgb(0 0 0 / .22); white-space: normal; overflow-wrap: anywhere; }
 .di-tidy-tip[hidden] { display: none; }
 @media (forced-colors: active) { .di-tidy-tip { border-color: CanvasText; background: Canvas; color: CanvasText; } }
+
+/* Typographic chips (spaces.js): small, quiet, and squarer than a citation's, so spaces, line breaks, and hyphens read
+   as marks in the text, not as things cited. */
+.di-tidy-nbsp, .di-tidy-space, .di-tidy-line-break, .di-tidy-thin-space, .di-tidy-thin-nbsp, .di-tidy-soft-hyphen, .di-tidy-nb-hyphen {
+  font-size: .68em; line-height: 1.2; padding: 0 .3em; margin: 0 .08em; border-radius: 3px; border-style: dotted;
+  color: var(--di-muted); vertical-align: .12em; letter-spacing: .02em; }
+.di-tidy-space { border-style: solid; color: var(--di-accent); }
+.di-tidy-line-break { border-style: solid; }
+/* With the markers shown as written, the same stretches tinted, so the invisible ones can still be seen. */
+.di-typo-mark { background: color-mix(in srgb, var(--di-accent) 16%, transparent); border-radius: 2px; }
+.di-typo-mark-line-break { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--di-accent) 55%, transparent); }
+.di-typo-mark-soft-hyphen::before { content: "\00AC"; color: var(--di-muted); font-size: .8em; }

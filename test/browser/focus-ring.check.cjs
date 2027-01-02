@@ -10,10 +10,12 @@
 // Then (Randal, 26 Dec 2026, Safari: a thick blue border round the whole text pane), after keys were used: none of
 // the mouse's ways back to the text brings it (a dialog's Cancel, after moving and resizing it; the context menu closed
 // by a click outside or by an item, Insert ▸ Break ▸ too; the Find window closed; a chip dragged, or clicked and its
-// dialog cancelled; a comment's thread closed; View → Arrangement; the arrangement keys and a click; a click in Pages);
+// dialog canceled; a comment's thread closed; View → Arrangement; the arrangement keys and a click; a click in Pages);
 // a click in the text takes off a ring the keyboard put there; and leaving the window with a key (⌘Tab, ⌘⇧4) and
 // coming back doesn't bring it. File → Open…'s Bring in dialog (a Word file from Google Docs, or Markdown) shares the
-// dialogs' buttons' rule. ENGINE=webkit runs it in WebKit.
+// dialogs' buttons' rule. The Access passage dialog's checkboxes and radios (Randal, 27 Dec 2026, on #134: a square
+// ring round a checkbox after a mouse click): none after the mouse, the control's own from the keyboard (WebKit showed
+// the square one). ENGINE=webkit runs it in WebKit.
 const playwright = require('playwright');
 const engine = playwright[process.env.ENGINE || process.env.BROWSER || 'chromium'];
 const assert = require('node:assert/strict');
@@ -96,7 +98,7 @@ const MOUSE_PATHS = {
     await page.mouse.move(c.x, c.y); await page.mouse.down(); await page.mouse.move(c.x + 3, c.y, { steps: 2 });
     await page.mouse.move(c.x + 120, c.y + 60, { steps: 10 }); await page.mouse.up();
   }],
-  'a chip clicked and its dialog cancelled': ['', async page => {
+  'a chip clicked and its dialog canceled': ['', async page => {
     const c = await chipAt(page); await page.mouse.click(c.x, c.y); await page.waitForTimeout(400); await cancel(page.locator('dialog[open]'));
   }],
   'a comment\'s thread opened and closed': ['?sample=comments', async page => {
@@ -260,6 +262,50 @@ const MOUSE_PATHS = {
     assert.equal(r.style, 'solid', 'Tab shows the ring'); assert.equal(r.offset, '-1px', 'over the border');
     await page.keyboard.press('Escape');
     await ask.waitFor({ state: 'detached' });
+    assert.deepEqual(page.errors, []);
+    await context.close();
+  });
+  await check(`${engine.name()}: the Access passage dialog's checkboxes and radios: no ring after a click, the control's own ring from the keyboard`, async () => {
+    const { page, context } = await open(browser, '');
+    const ring = () => page.evaluate(() => {
+      const a = document.activeElement, s = getComputedStyle(a), row = getComputedStyle(a.parentElement);
+      return { type: a.type, style: s.outlineStyle, radius: s.borderTopLeftRadius, shadow: s.boxShadow, row: row.outlineStyle };
+    });
+    await page.evaluate(() => { const src = document.querySelector('.di-tidy-host').tidyView; const t = src.state.doc.toString(); const a = t.indexOf(' ') + 1; src.dispatch({ selection: { anchor: a, head: a + 4 } }); });
+    await menu(page, 'Insert').click();
+    await page.locator('.di-menu:not([hidden]) [role^=menuitem]', { hasText: 'Access…' }).first().click();
+    const dialog = page.locator('dialog.di-access-dialog');
+    await dialog.waitFor(); await page.waitForTimeout(100);
+    // Randal, 27 Dec 2026, on #134: a square blue ring round a checkbox after a mouse click. Opened with the mouse,
+    // the dialog puts focus on its first checkbox by script: no ring there.
+    let r = await ring();
+    assert.equal(r.type, 'checkbox', 'the first checkbox has the focus'); assert.equal(r.style, 'none', 'opened with the mouse: no ring');
+    const other = dialog.getByLabel('Everyone else', { exact: true });
+    for (const how of ['the box', 'its label']) {
+      if (how === 'the box') await other.click(); else await dialog.locator('label', { hasText: 'Everyone else' }).click();
+      r = await ring();
+      assert.equal(r.type, 'checkbox', `a click on ${how} focuses the checkbox`);
+      assert.equal(r.style, 'none', `a click on ${how}: no ring on the checkbox`);
+      assert.equal(r.shadow, 'none'); assert.equal(r.row, 'none', 'nor round its line');
+    }
+    // A case's value, clicked (the cases are drawn again on a change): no ring on any of the dialog's boxes.
+    await dialog.getByLabel('Editor', { exact: true }).click();
+    assert.deepEqual(await dialog.locator('input:is([type=checkbox], [type=radio])').evaluateAll(xs => xs.filter(x => getComputedStyle(x).outlineStyle !== 'none').map(x => x.id)), [], 'a case\'s value, clicked: no ring');
+    // From the keyboard: Shift+Tab and Tab back to a checkbox shows its ring (Chromium keeps a native box square).
+    await other.click(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+    r = await ring();
+    assert.equal(r.type, 'checkbox'); assert.equal(r.style, 'solid', 'the keyboard shows the ring');
+    // The form's radios, where the dialog offers both forms: a click shows none; the arrow keys show a round ring.
+    const radios = dialog.locator('input[type=radio]:not([disabled])');
+    if (await radios.count() > 1) {
+      await radios.first().click();
+      r = await ring();
+      assert.equal(r.type, 'radio'); assert.equal(r.style, 'none', 'a radio, clicked: no ring');
+      await page.keyboard.press('ArrowDown');
+      r = await ring();
+      assert.equal(r.type, 'radio'); assert.equal(r.style, 'solid', 'an arrow key shows the ring'); assert.equal(r.radius, '50%', 'round, for a round button');
+    }
+    await page.keyboard.press('Escape');
     assert.deepEqual(page.errors, []);
     await context.close();
   });

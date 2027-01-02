@@ -8,6 +8,8 @@
 //     rule first, "word" Count…; arrow keys move the chosen line (aria-activedescendant), and Escape closes;
 //   - Enter runs a command (Horizontal rule puts in ---), and it is then first in the list, marked recent;
 //   - Edit, away from a block, is dimmed with its reason;
+//   - the view row's Command palette button opens it; View's commands are in it, Focus mode with its button's icon,
+//     and running it from there presses the view row's button;
 //   - hovering a citation chip shows its sentence above it after a short delay, describing the chip
 //     (aria-describedby), and the cursor just before a chip shows it too.
 const { chromium } = require('playwright');
@@ -131,6 +133,28 @@ async function check(name, fn) {
     assert.match(await tip.textContent(), /^Cites Turner 1969, after “see”/);
     await page.keyboard.press('Escape');
     await tip.waitFor({ state: 'hidden', timeout: 2000 });
+  });
+
+  await check('the view row\'s Command palette button opens it; View\'s commands are in it (Focus mode, with its icon); running one presses its button', async () => {
+    await page.locator('.di-row-view button[data-cmd="palette"]').click();
+    await dlg.waitFor();
+    await field.fill('focus mode');
+    const fm = dlg.locator('.di-pal-item[data-cmd="focus-mode"]');
+    assert.equal((await ids())[0], 'focus-mode');
+    assert.equal(await fm.locator('.di-pal-path').textContent(), 'View');
+    await field.press('Enter');
+    await dlg.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.di-row-view button[data-cmd="focus-mode"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('.di-row-view button[data-cmd="focus-mode"]').click();
+    assert.equal(await page.locator('.di-row-view button[data-cmd="focus-mode"]').getAttribute('aria-pressed'), 'false');
+    for (const id of ['tidy', 'show-resolved', 'preview-comments', 'proofread', 'plain']) {
+      await page.locator('.di-row-view button[data-cmd="palette"]').click();
+      await dlg.waitFor();
+      assert.equal(await dlg.locator(`.di-pal-item[data-cmd="${id}"]`).count(), 1, `${id} in the palette`);
+      if (id === 'proofread') assert.equal(await dlg.locator('.di-pal-item[data-cmd="proofread"] .di-pal-face svg').count(), 1, 'with the same icon as its button');
+      await field.press('Escape');
+      await dlg.waitFor({ state: 'detached' });
+    }
   });
 
   await check('no errors on the page', async () => { assert.deepEqual(errors, []); });

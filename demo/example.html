@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- Written by site/kit/build.mjs from site/. Change it there. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <title>Example · Draft.inator</title>
+  <meta name="description" content="An example from draft.inator’s gallery, in the real editor.">
+  <link rel="icon" href="../site/icon.svg">
+  <link rel="stylesheet" href="../site/kit/masthead.css">
+  <link rel="stylesheet" href="../site/kit/kit.css">
+  <link rel="stylesheet" href="../src/editor/editor.css">
+  <link rel="stylesheet" href="../vendor/citation-inator/citation-inspector.css">
+  <link rel="stylesheet" href="../site/examples/example.css">
+  <script src="../site/kit/kit.js" defer></script>
+</head>
+<body class="example">
+  <header class="mast">
+    <a class="skip" href="#main">Skip to content</a>
+    <a class="brand" href="../">
+      <img src="../site/mark.svg" alt="" width="50" height="50">
+      <span><strong>Draft.inator</strong><small>Write it, cite it, publish it.</small></span>
+    </a>
+    <nav aria-label="Site">
+      <a href="../demo/">Gallery</a>
+      <a href="../try/">Try it</a>
+      <details class="menu">
+        <summary>Docs</summary>
+        <ul>
+          <li><a href="../docs/writers.html"><strong>For writers</strong><small>Every menu, block, and shortcut</small></a></li>
+          <li><a href="../docs/integration.html"><strong>Embed the editor</strong><small>Put it in your own app, step by step</small></a></li>
+          <li><a href="../docs/getting-started.html"><strong>Add it to Sveltia</strong><small>The blocks, on a Sveltia site</small></a></li>
+          <li><a href="../docs/api.html"><strong>Reference</strong><small>Every option, export, and event</small></a></li>
+          <li><a href="../docs/"><strong>All the docs</strong><small>Each document, and what it’s for</small></a></li>
+        </ul>
+      </details>
+      <a class="cite-link" href="../site/cite.html"><img src="../site/kit/cite-mark.svg" alt="" width="36" height="36"><span>How to cite</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <div class="example-bar">
+      <h1 id="example-title">Example</h1>
+      <p id="example-say"></p>
+      <nav aria-label="Examples"><a id="example-back" href="./">‹ Previous</a><a href="./">All examples</a><a id="example-next" href="./">Next ›</a></nav>
+    </div>
+    <div id="stage"></div>
+  </main>
+  <footer class="foot">
+    <nav aria-label="About Draft.inator"><a href="../CHANGELOG.html">What’s new</a> <a href="../docs/roadmap.html">Milestones</a> <a href="../site/built-with.html">Built with</a> <a href="../site/license.html">License</a> <a href="https://github.com/randal-cox/draft.inator">GitHub</a> <a href="https://github.com/randal-cox/draft.inator/issues">Report a problem</a></nav>
+  </footer>
+  <script src="../src/editor/forms.js"></script>
+  <script src="../site/examples/works.js"></script>
+  <script src="../src/blocks/citation.js"></script>
+  <script src="../src/blocks/figure.js"></script>
+  <script type="module" src="../site/examples/open.mjs"></script>
+</body>
+</html>

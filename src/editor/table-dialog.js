@@ -324,7 +324,7 @@ export function openTable(editor) {
     problem.textContent = '';
   }
   for (const x of [title, caption, label]) x.addEventListener('input', draw);
-  // With no label, one made from the title shows greyed in the box, as a suggestion: it is never written unless typed.
+  // With no label, one made from the title shows grayed in the box, as a suggestion: it is never written unless typed.
   const suggest = () => { const s = suggestLabel(title.value, taken); label.placeholder = s || 'such as themes'; };
   title.addEventListener('input', suggest); suggest();
   style.addEventListener('change', draw);
@@ -333,7 +333,7 @@ export function openTable(editor) {
     el('p', { class: 'hint', id: 'di-tab-keys-hint', text: `Type in the cells, or paste cells straight from Excel, Google Sheets, or Numbers. Point between rows or columns, or past the last one, for a +; each row and column has a menu (${ALT}R, ${ALT}C).` }),
     field('di-tab-name', 'Title', title, 'Above the table, after its number: “Table 1. Themes found by sample size.”', 'di-tab-wide'),
     area,
-    field('di-tab-caption', 'Caption', caption, 'Under the table: what it shows and where it comes from. May hold citations and maths.', 'di-tab-wide'),
+    field('di-tab-caption', 'Caption', caption, 'Under the table: what it shows and where it comes from. May hold citations and math.', 'di-tab-wide'),
     el('div', { class: 'di-tab-meta' }, [
       field('di-tab-label', 'Label, to refer to it', el('div', { class: 'di-eq-label' }, [el('span', { text: 'tab:', 'aria-hidden': 'true' }), label]),
         'A table with a title is numbered on its own (Table 1, Table 2, apart from figures). A label is needed only to refer to it: {ref tab:themes}.'),
@@ -365,7 +365,7 @@ export function openTable(editor) {
       dialog.close(); dialog.remove();
       editor.replace(selStart, selEnd, md, [md.length, md.length]);
     }
-    editor.announce(`Table ${existing ? 'saved' : 'inserted'}${label.value.trim() ? `, labelled tab:${label.value.trim()}` : ''}.`);
+    editor.announce(`Table ${existing ? 'saved' : 'inserted'}${label.value.trim() ? `, labeled tab:${label.value.trim()}` : ''}.`);
   });
 
   redraw(false);

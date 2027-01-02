@@ -8,7 +8,7 @@
 //     heading is kept with what follows it; in columns, a box that doesn't fit goes on in the next column, and only
 //     from the last column on to the next page (overflowPlan);
 //   - page breaks, section breaks (on a new page, or continuous), and odd and even starts (with a blank page between
-//     when needed, which CSS can't do) are honoured;
+//     when needed, which CSS can't do) are honored;
 //   - each page gets its six header and footer slots (pages.js): the document's settings, or a section's own blocks.
 //
 // It uses the print stylesheet (printCSS) for the text, so a page here is a page on paper. It runs in steps, giving
@@ -16,7 +16,7 @@
 // of an adopted stylesheet), no inline handlers. Plain browser JavaScript; the arithmetic is pages.js's, tested in Node.
 
 import { pageNumbers, slotTexts, slotsOff, inheritSlots, pageValues, fillTemplate, SLOTS } from './pages.js';
-import { SERIF } from './print.js';
+import { SERIF, shortPageCSS } from './print.js';
 
 /**
  * The stylesheet for the pages (with printCSS before it): each sheet the paper's size, its text inside the margins,
@@ -49,13 +49,18 @@ export function sheetCSS(setup) {
 .di-brand-title { display: block; font: 600 var(--di-brand-title)/1.1 ${face}; letter-spacing: .01em; white-space: nowrap; }
 .di-brand-sub { display: block; font: italic var(--di-brand-sub)/1.3 ${face}; color: #444; white-space: nowrap; }
 .di-brand-title strong { font-weight: inherit; }
+${shortPageCSS(setup)}
 .di-slot-left { text-align: left; } .di-slot-center { text-align: center; } .di-slot-right { text-align: right; }
 .di-sheets.di-editable .di-slot { cursor: pointer; }
 .di-sheets.di-editable .di-sheet-band:hover .di-slot { outline: 1px dashed #9a9a9a; outline-offset: 2px; }
 .di-paper .di-cont { text-indent: 0 !important; }
 .di-paper li.di-cont { list-style: none; counter-increment: none; }
 .di-paper:not(.di-ragged) p.di-split { text-align-last: justify; }
+.di-paper:not(.di-ragged) .di-columns p.di-split { text-align-last: auto; }
 .di-paper .di-columns .di-box.di-flow { break-inside: auto; page-break-inside: auto; }
+/* Its title stays in one piece; boxesWhole() keeps it with the box's top edge and its first lines. */
+.di-paper .di-columns .di-box-title { break-inside: avoid; }
+.di-paper .di-columns .di-box.di-next-column { break-before: column; margin-top: 0; }
 .di-paper .di-here { animation: di-here-page 1.6s ease-out; outline: 2px solid transparent; outline-offset: 2px; }
 @keyframes di-here-page { from { outline-color: #c9a227; background: rgba(201, 162, 39, .18); } 70% { outline-color: #c9a227; } to { outline-color: transparent; background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .di-paper .di-here { animation: none; outline-color: #c9a227; } }
@@ -67,7 +72,7 @@ export function sheetCSS(setup) {
 }`;
 }
 
-const CANCELLED = Symbol('cancelled');
+const CANCELED = Symbol('canceled');
 const AVOID = 'h1, h2, h3, h4, h5, h6, figure, pre, .di-equation, aside, table, tr, thead, img, .di-missing, hr';
 const CONTAINER = 'ul, ol, blockquote, section, div:not(.di-equation):not(.di-missing):not(.di-break), aside, figure.di-table, table, tbody, li, dl';
 const BLOCK_CHILD = 'p, ul, ol, div, blockquote, table, figure, pre, section, aside, h1, h2, h3, h4, h5, h6, dl, hr';
@@ -103,6 +108,21 @@ export function partAt(counts, k) {
   const last = counts.length - 1;
   return last < 0 ? { part: 0, word: 0 } : { part: last, word: Math.max(0, counts[last] - 1) };
 }
+// A box split in columns keeps its top edge, its title, and its first lines together. Browsers don't all do that: a
+// title moved to the next column can leave the box's top edge at the foot of the one before (WebKit), and a title can
+// stay there alone. In both, the whole box starts in the next column. Asked again each time the page's text changes.
+function boxesWhole(body) {
+  const range = body.ownerDocument.createRange(), firstLine = n => { range.selectNodeContents(n); return [...range.getClientRects()].find(r => r.height > 0); };
+  for (const title of body.querySelectorAll('.di-columns .di-box.di-flow:not(.di-cont) > .di-box-title:first-child')) {
+    const box = title.parentElement;
+    box.classList.remove('di-next-column');
+    const d = box.closest('.di-columns').getBoundingClientRect(), t = firstLine(title), next = title.nextElementSibling && firstLine(title.nextElementSibling);
+    if (!t) continue;
+    const moved = t.left - d.left > d.width / 8 && t.top - d.top < t.height * 3, alone = next && next.top < t.top;
+    if (moved || alone) box.classList.add('di-next-column');
+  }
+}
+
 /** Whether a box split in columns may break between them (the `di-flow` class; boxes otherwise never break inside). */
 export const flowsAcrossColumns = ({ columns, box }) => columns && box;
 
@@ -115,12 +135,12 @@ export const flowsAcrossColumns = ({ columns, box }) => columns && box;
  * @param {object} o.settings  The document's settings (page.*, numbering.section_level).
  * @param {{ title?: string, date?: string, author?: string }} [o.ctx]  {title}, {date}, and {author}.
  * @param {string} [o.articleClass]  The classes of each page's text (print.js's paperClass).
- * @param {() => boolean} [o.cancelled]  Asked between steps: true stops the run (it rejects with paginate.CANCELLED).
+ * @param {() => boolean} [o.canceled]  Asked between steps: true stops the run (it rejects with paginate.CANCELED).
  * @param {number} [o.slice=12]  Milliseconds of work between giving way.
  * @returns {Promise<{ pages: Array<{ sheet: HTMLElement, body: HTMLElement, section: number, blank: boolean, slots: object }>,
  *   sections: Array<{ title: string, slots: object }>, numbers: object[] }>}
  */
-export async function paginate({ html, into, settings, ctx = {}, articleClass = 'di-article di-paper', cancelled = () => false, slice = 12 }) {
+export async function paginate({ html, into, settings, ctx = {}, articleClass = 'di-article di-paper', canceled = () => false, slice = 12 }) {
   const doc = into.ownerDocument, level = settings?.numbering?.section_level || 2;
   const tpl = doc.createElement('template');
   tpl.innerHTML = html;
@@ -171,10 +191,10 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   const pages = [];
   let page = null, stack = [], sec = 0, pending = null, last = performance.now();
   const pause = async () => {
-    if (cancelled()) throw CANCELLED;
+    if (canceled()) throw CANCELED;
     if (performance.now() - last < slice) return;
     await new Promise(r => setTimeout(r, 0));
-    if (cancelled()) throw CANCELLED;
+    if (canceled()) throw CANCELED;
     last = performance.now();
   };
   const el = (cls, kids = []) => { const d = doc.createElement('div'); d.className = cls; d.append(...kids); return d; };
@@ -195,7 +215,11 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     return p;
   }
   const target = () => (stack.length ? stack[stack.length - 1].out : page.body);
-  const overflows = () => page.body.scrollHeight > page.body.clientHeight + 1;
+  // `whole`: measured with its boxes kept whole at the top (boxesWhole), which can take more room.
+  const overflows = (whole = false) => {
+    if (inColumns()) { if (whole) boxesWhole(page.body); else for (const b of page.body.querySelectorAll('.di-next-column')) b.classList.remove('di-next-column'); }
+    return page.body.scrollHeight > page.body.clientHeight + 1;
+  };
   const empty = n => !n.textContent.trim() && !n.querySelector?.('img, svg, math, hr, table');
   function newPage() {
     // A heading left at the foot of the page goes on with what follows it.
@@ -305,16 +329,16 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
       for (let t = w.nextNode(); t; t = w.nextNode()) { const len = t.data.length; if (at >= k) t.data = ''; else if (at + len > k) t.data = t.data.slice(0, k - at); at += len; }
       return c;
     };
-    let lo = 0, hi = total;   // the most characters that fit
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1, probe = upTo(mid);
-      node.replaceWith(probe);
-      const fits = !overflows();
-      probe.replaceWith(node);
-      if (fits) lo = mid; else hi = mid - 1;
-    }
-    let j = lo;
-    while (j > 0 && !/\s/.test(text[j - 1])) j--;
+    const fits = (k, whole) => { const probe = upTo(k); node.replaceWith(probe); const ok = !overflows(whole); probe.replaceWith(node); return ok; };
+    const most = whole => {   // the most characters that fit, back to the start of that word
+      let lo = 0, hi = total;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (fits(mid, whole)) lo = mid; else hi = mid - 1; }
+      while (lo > 0 && !/\s/.test(text[lo - 1])) lo--;
+      return lo;
+    };
+    // The page is filled first: its columns are at their longest then, and a box's title may sit well as it is.
+    let j = most(false);
+    if (!fits(j, true)) j = most(true);
     if (j < 40) return null;   // not enough for a line or two in a column
     return splitAt(node, j);
   }
@@ -381,10 +405,19 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     page = sheet();
     for (const n of nodes) await place(n);
   } catch (e) {
-    if (e === CANCELLED) { into.replaceChildren(); throw e; }
+    if (e === CANCELED) { into.replaceChildren(); throw e; }
     throw e;
   }
   if (pages.length > 1 && pages.at(-1).placed === 0 && empty(pages.at(-1).body)) { pages.at(-1).sheet.remove(); pages.pop(); }
+
+  // The last words taken from a page may have changed its columns; a page that holds no more keeps them as they were.
+  for (const { body } of pages) {
+    const before = [...body.querySelectorAll('.di-next-column')];
+    boxesWhole(body);
+    if (body.scrollHeight <= body.clientHeight + 1) continue;
+    for (const b of body.querySelectorAll('.di-next-column')) b.classList.remove('di-next-column');
+    for (const b of before) b.classList.add('di-next-column');
+  }
 
   // The furniture: each page's six slots, and its name for a screen reader.
   const numbers = pageNumbers(pages.map(p => [p.section, ...[...p.present].filter(x => x !== p.section)]), settings);
@@ -414,4 +447,4 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   });
   return { pages, sections, numbers };
 }
-paginate.CANCELLED = CANCELLED;
+paginate.CANCELED = CANCELED;

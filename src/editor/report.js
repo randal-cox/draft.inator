@@ -2,9 +2,10 @@
 // Compare versions, Who wrote what, Proofread's results, and To check lists). Randal (24 Dec 2026): "copy of tool
 // summaries should be a general goal", so a writer can paste one into an email.
 //
-// A report is plain data: { title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note? }], notes? }.
+// A report is plain data: { title, date, sections: [{ heading, columns?, rows: [[label, value, …]], note?, align? }], notes? }.
+// Values line up on the right, as numbers do; `align: 'left'` is for a section of words.
 // reportText() writes it as plain text, columns lined up; reportHTML() as a simple HTML table per section (the second
-// clipboard flavour, for mail programs that paste tables); copyReport() puts both on the clipboard, and where the
+// clipboard flavor, for mail programs that paste tables); copyReport() puts both on the clipboard, and where the
 // browser won't, hands the text to a fallback that shows it selected for ⌘C. Plain browser JavaScript; the first two
 // also run in Node (test/report.test.js).
 
@@ -24,7 +25,7 @@ export function reportDate(d = new Date()) {
 /**
  * A report as plain text: the title, the date, then each section (its heading, its column headers if any, its rows
  * with the labels padded and the values lined up on the right, and its note), and the notes, one per line.
- * @param {{ title?: string, date?: string, sections?: Array<{ heading?: string, columns?: string[]|null, rows?: Array<Array<string|number>>, note?: string }>, notes?: string[] }} report
+ * @param {{ title?: string, date?: string, sections?: Array<{ heading?: string, columns?: string[]|null, rows?: Array<Array<string|number>>, note?: string, align?: 'left' }>, notes?: string[] }} report
  * @returns {string}
  */
 export function reportText(report = {}) {
@@ -39,7 +40,7 @@ export function reportText(report = {}) {
     const all = head ? [head, ...rows] : rows;
     const n = Math.max(0, ...all.map(r => r.length));
     const width = Array.from({ length: n }, (_, i) => Math.max(0, ...all.map(r => (r[i] || '').length)));
-    const line = r => Array.from({ length: n }, (_, i) => (i === 0 ? (r[i] || '').padEnd(width[i]) : (r[i] || '').padStart(width[i]))).join('  ').trimEnd();
+    const line = r => Array.from({ length: n }, (_, i) => (i === 0 || s.align === 'left' ? (r[i] || '').padEnd(width[i]) : (r[i] || '').padStart(width[i]))).join('  ').trimEnd();
     for (const r of all) out.push(line(r));
     if (s.note) out.push(str(s.note));
   }
@@ -58,8 +59,9 @@ export function reportHTML(report = {}) {
   const out = [];
   if (report.title || report.date) out.push(`<p>${report.title ? `<strong>${esc(report.title)}</strong>` : ''}${report.title && report.date ? '<br>' : ''}${esc(report.date)}</p>`);
   for (const s of report.sections || []) {
-    const head = s.columns ? `<thead><tr><td></td>${s.columns.map(c => `<th scope="col" align="right">${esc(c)}</th>`).join('')}</tr></thead>` : '';
-    const body = (s.rows || []).map(r => `<tr><th scope="row" align="left">${esc(r[0])}</th>${r.slice(1).map(v => `<td align="right">${esc(v)}</td>`).join('')}</tr>`).join('');
+    const side = s.align === 'left' ? 'left' : 'right';
+    const head = s.columns ? `<thead><tr><td></td>${s.columns.map(c => `<th scope="col" align="${side}">${esc(c)}</th>`).join('')}</tr></thead>` : '';
+    const body = (s.rows || []).map(r => `<tr><th scope="row" align="left">${esc(r[0])}</th>${r.slice(1).map(v => `<td align="${side}">${esc(v)}</td>`).join('')}</tr>`).join('');
     out.push(`<table border="1" cellpadding="4" cellspacing="0">${s.heading ? `<caption align="top">${esc(s.heading)}</caption>` : ''}${head}<tbody>${body}</tbody></table>`);
     if (s.note) out.push(`<p>${esc(s.note)}</p>`);
   }

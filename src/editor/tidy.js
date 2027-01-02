@@ -1,5 +1,5 @@
 // draft.inator: Tidy view. The text pane drawn by CodeMirror 6 (vendor/codemirror), with citations, figures, and
-// maths shown as compact chips: (Bell 1992), "Figure: A red mask", the equation drawn, a footnote's number. The text itself never
+// math shown as compact chips: (Bell 1992), "Figure: A red mask", the equation drawn, a footnote's number. The text itself never
 // changes: a chip is only how a stretch of text is shown, so the round-trip rule is untouched. Clicking a chip (or
 // Enter on it) opens its form; "Show markers" in the View menu shows the text as written.
 //
@@ -20,31 +20,45 @@ import { moveChip, inlineTarget, lineTarget, stepChip, isLineChip } from './chip
  *   The stretches to show as chips, found in the whole text (non-overlapping, sorted). With `block`, a stretch of whole
  *   lines is shown as a card on lines of its own (a table, a figure) instead of a chip in the line; its `html` is the
  *   card's insides, hidden from screen readers, who hear its `title`. A `fixed` chip opens but can't be moved (a
- *   footnote's "[^1]:", whose note would be left behind).
+ *   footnote's "[^1]:", whose note would be left behind). A link's two chips each name the other's stretch as `pair`:
+ *   the words between are underlined, neither is deleted without the other, and neither shows while the cursor is
+ *   inside one being typed. A `quiet` chip (a link's "[") isn't opened, and Enter, Backspace, and Delete pass over it.
  * @param {(from: number) => void} options.open  A chip was chosen (clicked, or Enter just before it): open its form.
  * @param {boolean} [options.tidy=true]  Start tidy (chips), or showing the markers.
- * @param {(text: string) => Array<{from: number, to: number, class: string, title?: string}>} [options.marks]
- *   Stretches to underline or tint (commented words), shown whether or not chips are; they may overlap, and stay
- *   editable text.
+ * @param {(text: string, tidy: boolean) => Array<{from: number, to: number, class: string, title?: string}>} [options.marks]
+ *   Stretches to underline or tint (commented words; with chips off, no-break spaces and the like), shown whether or
+ *   not chips are (`tidy` says which); they may overlap, and stay editable text.
  * @param {(message: string) => void} [options.announce]  Say something to a screen reader (a chip moved, or couldn't).
+ * @param {boolean} [options.spellcheck=true]  Ask the browser to check spelling (and, on phones, to correct and
+ *   capitalize); setSpellcheck() changes it later.
+ * @param {(text: string, from: number, to: number, typed: string) => string|null} [options.typed]  With chips on, what
+ *   typing a quote mark or a backslash writes (an inline access passage's wording escapes it); null: as typed.
  */
 /** How long the pointer rests on a chip (or the cursor before it) before its tooltip shows, in milliseconds. */
 export const TIP_DELAY = 450;
 
-export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null }) {
+export function tidySource(cm, { label, chips, open, tidy = true, announce = () => {}, marks = null, spellcheck = true, typed = null }) {
   const { EditorState, EditorView, StateField, StateEffect, Decoration, WidgetType, Compartment, keymap, history,
     historyKeymap, defaultKeymap, Prec, drawSelection } = cm;
   const listeners = {};
   const fire = (type, e = new Event(type)) => (listeners[type] || []).forEach(fn => fn(e));
   let quiet = false;   // setting .value (loading a file) isn't the writer typing: no 'input'
+  // Spelling, autocorrect, and autocapitalize on the editable part: a compartment, so they change without a new view
+  // (and so they stay as set when Tidy is turned off and on, which only redraws the chips).
+  const spelling = new Compartment();
+  const spellAttrs = on => EditorView.contentAttributes.of(on ? { spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }
+    : { spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' });
 
   class Chip extends WidgetType {
     constructor(c) { super(); this.c = c; }
-    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title && o.c.explain === this.c.explain; }
+    eq(o) { return o.c.kind === this.c.kind && o.c.block === this.c.block && !!o.c.fixed === !!this.c.fixed && o.c.text === this.c.text && o.c.html === this.c.html && o.c.title === this.c.title && o.c.explain === this.c.explain && !!o.c.bad === !!this.c.bad && o.c.problem === this.c.problem; }
     toDOM() {
       const card = !!this.c.block;
       const span = document.createElement(card ? 'div' : 'span');
       span.className = 'di-tidy-chip di-tidy-' + this.c.kind + (card ? ' di-tidy-card' : '');
+      // A chip with a problem (an access marker the app can't read): drawn as one, and named so (its aria-label).
+      if (this.c.bad) span.classList.add('di-tidy-bad');
+      if (this.c.problem) span.classList.add('di-tidy-problem');
       if (card) {
         // A card is one thing to a screen reader: a picture of the block, named by its title.
         const inside = document.createElement('div');
@@ -56,7 +70,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       } else if (this.c.html) span.innerHTML = this.c.html;
       // A chip's words are drawn by the stylesheet (::after, from data-words), not put in the page as text: writing
       // tools such as Grammarly read and change the page's text, and a chip is a picture of a marker, not prose. Its
-      // spoken name is the aria-label below. Maths stays drawn by KaTeX.
+      // spoken name is the aria-label below. Math stays drawn by KaTeX.
       else { span.dataset.words = this.c.text; span.classList.add('di-tidy-words'); }
       // What it does, in one sentence (explain.js): shown in the chip's tooltip after a short delay, on hover and when
       // the cursor is just before it, and given to screen readers as its description. A chip without one keeps the
@@ -86,11 +100,28 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
 
   const setTidy = StateEffect.define();
   const tidyOn = StateField.define({ create: () => tidy, update: (v, tr) => tr.effects.reduce((x, e) => (e.is(setTidy) ? e.value : x), v) });
+  // The chips of the text as it is now, found once for each version of it (and again on refresh()).
+  let memo = null;
+  const chipsNow = doc => (memo?.doc === doc ? memo : (memo = { doc, list: chips(doc.toString()) })).list;
+  // A link whose address is being typed: `[words](https://ex|)` is already a whole link, but a chip over it now would
+  // take the cursor in with it. So it stays as written while the cursor is inside, and becomes chips once it leaves.
+  const inside = (c, sel) => !!c.pair && [sel.anchor, sel.head].some(p => p > c.from && p < c.to);
+  const typing = StateField.define({
+    create: () => null,
+    update: (was, tr) => {
+      if (tr.effects.some(e => e.is(setTidy))) memo = null;
+      if (!tr.state.field(tidyOn)) return null;
+      const sel = tr.state.selection.main;
+      if (tr.docChanged) return chipsNow(tr.state.doc).find(c => inside(c, sel)) || null;
+      return was && inside(was, sel) ? was : null;
+    }
+  });
   const decorate = state => {
     if (!state.field(tidyOn)) return Decoration.none;
-    const text = state.doc.toString(), ranges = [];
-    for (const c of chips(text)) {
+    const ranges = [], open = state.field(typing);
+    for (const c of chipsNow(state.doc)) {
       if (!(c.to > c.from)) continue;
+      if (open && (c.from === open.from || c.from === open.pair.from)) continue;
       // A card needs whole lines (CodeMirror draws a block widget in place of them); otherwise it's a chip.
       const whole = c.block && state.doc.lineAt(c.from).from === c.from && state.doc.lineAt(c.to).to === c.to;
       const chip = whole ? c : { ...c, block: false, html: c.block ? null : c.html, text: c.block ? (c.text || c.title.split('. Click')[0]) : c.text };
@@ -100,14 +131,18 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   };
   const chipField = StateField.define({
     create: decorate,
-    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? decorate(tr.state) : deco),
+    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) || tr.state.field(typing) !== tr.startState.field(typing) ? decorate(tr.state) : deco),
     provide: f => [EditorView.decorations.from(f), EditorView.atomicRanges.of(view => view.state.field(f))]
   });
   // Marks: stretches drawn with a class (commented words), recomputed when the text changes or on refresh().
   const markDeco = state => {
-    if (typeof marks !== 'function') return Decoration.none;
     const ranges = [];
-    for (const m of marks(state.doc.toString()) || []) {
+    // A link's words, between its two chips.
+    state.field(chipField).between(0, state.doc.length, (from, to, d) => {
+      const { pair, quiet } = d.spec.widget.c;
+      if (pair && !quiet && from > pair.to) ranges.push(Decoration.mark({ class: 'di-tidy-link-words' }).range(pair.to, from));
+    });
+    if (typeof marks === 'function') for (const m of marks(state.doc.toString(), state.field(tidyOn)) || []) {
       if (!(m.to > m.from) || m.to > state.doc.length) continue;
       ranges.push(Decoration.mark({ class: m.class, attributes: m.title ? { title: m.title } : {} }).range(m.from, m.to));
     }
@@ -115,7 +150,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   };
   const markField = StateField.define({
     create: markDeco,
-    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) ? markDeco(tr.state) : deco),
+    update: (deco, tr) => (tr.docChanged || tr.effects.some(e => e.is(setTidy)) || tr.state.field(chipField) !== tr.startState.field(chipField) ? markDeco(tr.state) : deco),
     provide: f => EditorView.decorations.from(f)
   });
   // Read only (a host's comment-only mode): the writer can select and move about, not type; the editor's own
@@ -124,8 +159,37 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   // The chip that starts exactly at the cursor (the cursor is in front of it), for Enter.
   const chipBefore = (state, pos) => {
     let hit = null;
-    state.field(chipField).between(pos, pos, (from, to) => { if (from === pos) hit = { from, to }; });
+    state.field(chipField).between(pos, pos, (from, to, d) => { if (from === pos && !d.spec.widget.c.quiet) hit = { from, to }; });
     return hit;
+  };
+  // Taking away one of a link's two chips (Backspace after it, a cut or a selection typed over that ends inside the
+  // link) takes the other too, in the same step, so half a link is never left in the text: its words stay.
+  const unlinked = StateEffect.define();
+  const wholeLinks = EditorState.transactionFilter.of(tr => {
+    if (!tr.docChanged || !['delete', 'input.type', 'input.paste', 'input.drop'].some(e => tr.isUserEvent(e))) return tr;
+    const gone = [];
+    let link = false;
+    tr.changes.iterChanges((from, to, a, b, put) => { if (to > from) gone.push([from, to]); if (put.toString().includes('](')) link = true; });
+    if (!gone.length || link) return tr;
+    const hit = c => gone.some(([a, z]) => a < c.to && z > c.from), more = [];
+    for (const [a, z] of gone) tr.startState.field(chipField).between(a, z, (from, to, d) => {
+      const { pair } = d.spec.widget.c;
+      if (pair && hit({ from, to }) && !hit(pair) && !more.some(m => m.from === pair.from)) more.push({ from: pair.from, to: pair.to });
+    });
+    return more.length ? [tr, { changes: more, effects: unlinked.of(true) }] : tr;
+  });
+  // Backspace at the start of a link's words deletes what is before the link, and Delete just before a link its first
+  // letter: the cursor passes over the "[" first, and the key then does what it does.
+  const passQuiet = (e, v) => {
+    const back = e.key === 'Backspace', sel = v.state.selection.main;
+    if ((!back && e.key !== 'Delete') || !sel.empty || v.state.readOnly) return false;
+    let to = null;
+    v.state.field(chipField).between(sel.head, sel.head, (a, z, d) => {
+      const { quiet, pair } = d.spec.widget.c;
+      if (quiet && pair.from > z && sel.head === (back ? z : a)) to = back ? a : z;
+    });
+    if (to != null) v.dispatch({ selection: { anchor: to } });
+    return false;
   };
 
   // The card (a block chip) that starts at `pos`, or ends at `pos`, if any.
@@ -148,10 +212,15 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
 
   // The pane lives in a shadow root: there CodeMirror adds its styles as a constructed stylesheet, which a strict
   // Content Security Policy allows (on the page itself it would add a <style>, which the policy refuses). Its own
-  // look comes from tidy.css; the page's colours reach it through the --di-* variables, which cross the boundary.
+  // look comes from tidy.css; the page's colors reach it through the --di-* variables, which cross the boundary.
   const host = document.createElement('div');
   host.className = 'di-source di-tidy-host';
   const shadow = host.attachShadow({ mode: 'open' });
+  // From outside, the focused element is this host, which can't hold the focus itself. Whoever puts the focus back where
+  // it was (cite.inator's panel, opened by resting the pointer on a citation in the preview) calls focus() on it, and
+  // typing then went nowhere (Randal, 30 Dec 2026): it goes to the text.
+  // cite.inator 0.6.3 finds the text itself; this stays for a site whose panel is older.
+  host.focus = () => view.focus();
   // CodeMirror adds its own stylesheet to the root it's in; tidy.css already carries everything this pane needs, and
   // Safari refuses the added one under a strict policy (with a console error). So this root accepts none.
   Object.defineProperty(shadow, 'adoptedStyleSheets', { configurable: true, get: () => [], set: () => {} });
@@ -182,6 +251,33 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     });
     return Decoration.set(ranges, true);
   }
+  // Focus mode (editor.js, View → Focus mode): every line outside the caret's paragraph dimmed (tidy.css), and the
+  // caret's line kept near the middle as the writer types or moves (typewriter scrolling).
+  const setFocusMode = StateEffect.define();
+  const focusOn = StateField.define({ create: () => false, update: (v, tr) => tr.effects.reduce((x, e) => (e.is(setFocusMode) ? e.value : x), v) });
+  const DIM = Decoration.line({ class: 'di-focus-dim' });
+  const focusDecorations = EditorView.decorations.compute([focusOn, 'doc', 'selection'], state => {
+    if (!state.field(focusOn)) return Decoration.none;
+    const doc = state.doc, here = doc.lineAt(state.selection.main.head), blank = l => !/\S/.test(l.text);
+    let first = here.number, last = here.number;
+    if (blank(here)) { first = here.number + 1; last = here.number - 1; }
+    else {
+      while (first > 1 && !blank(doc.line(first - 1))) first--;
+      while (last < doc.lines && !blank(doc.line(last + 1))) last++;
+    }
+    const ranges = [];
+    for (let n = 1; n <= doc.lines; n++) if (n < first || n > last) ranges.push(DIM.range(doc.line(n).from));
+    return Decoration.set(ranges);
+  });
+  let typewriterFrame = 0;
+  const typewriter = v => {
+    if (typewriterFrame) return;
+    typewriterFrame = requestAnimationFrame(() => {
+      typewriterFrame = 0;
+      if (v.state.field(focusOn)) v.dispatch({ effects: EditorView.scrollIntoView(v.state.selection.main.head, { y: 'center' }) });
+    });
+  };
+  let tidyPointerDown = false;
   // A card (a table or figure drawn on lines of its own) can't hold a mark: a match inside one marks the card itself.
   let findState = null;
   function markCards(v) {
@@ -205,10 +301,11 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
       extensions: [
         // CodeMirror draws the cursor and selection itself: Safari doesn't paint its own cursor in editable text inside
         // a shadow root. tidy.css styles them (and the layout), since Safari also refuses the styles CodeMirror adds.
-        history(), drawSelection(), EditorView.lineWrapping, tidyOn, chipField, markField, findField, readOnly.of([]),
+        history(), drawSelection(), EditorView.lineWrapping, tidyOn, typing, chipField, markField, wholeLinks, findField, focusOn, focusDecorations, readOnly.of([]),
         // Set this way, not with classList: CodeMirror rewrites the editor's classes when it gains focus.
         EditorView.editorAttributes.of({ class: 'di-tidy' }),
-        EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences', 'aria-multiline': 'true' }),
+        EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' }),
+        spelling.of(spellAttrs(spellcheck)),
         // Enter opens a chip only when the cursor is right in front of it. After a chip (or after "(Cox 1995)." at the
         // end of a paragraph) Enter is a new line, as anywhere else.
         Prec.high(keymap.of([{ key: 'Enter', run: v => {
@@ -218,10 +315,30 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
           open(c.from); return true;
         } }, { key: 'ArrowDown', run: arrow(true) }, { key: 'ArrowUp', run: arrow(false) },
         ...['Left', 'Right', 'Up', 'Down'].map(d => ({ key: 'Shift-Alt-Arrow' + d, run: v => keyMove(v, d.toLowerCase()) }))])),
+        // Redo is ⌘⇧Z (Ctrl+Shift+Z) whatever case the key reports. With Caps Lock on (or a key sent as "z" with
+        // Shift held), CodeMirror's keymap reads Shift+z as plain "z" and runs Undo: Redo after Undoing a Revert then
+        // undid the typing before it as well.
+        Prec.highest(EditorView.domEventHandlers({ keydown: (e, v) => {
+          if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return false;
+          e.preventDefault();
+          cm.redo(v);
+          return true;
+        } })),
+        Prec.highest(EditorView.domEventHandlers({ keydown: passQuiet })),
         keymap.of([...historyKeymap, ...defaultKeymap]),
+        // A quote mark or backslash typed where `typed` writes it otherwise (inside an inline access wording: \").
+        EditorView.inputHandler.of((v, from, to, text) => {
+          if (typeof typed !== 'function' || !/["\\]/.test(text) || !v.state.field(tidyOn)) return false;
+          const t = typed(v.state.doc.toString(), from, to, text);
+          if (t == null || t === text) return false;
+          v.dispatch({ changes: { from, to, insert: t }, selection: { anchor: from + t.length }, scrollIntoView: true, userEvent: 'input.type' });
+          return true;
+        }),
         EditorView.updateListener.of(u => {
           if (u.docChanged && !quiet) fire('input', new InputEvent('input', { inputType: inputType(u.transactions) }));
           if (u.selectionSet) fire('select');
+          if (u.transactions.some(tr => tr.effects.some(e => e.is(unlinked)))) announce('Link removed; its words stay. Undo puts it back.');
+          if ((u.selectionSet || u.docChanged) && u.state.field(focusOn) && u.view.hasFocus && !tidyPointerDown) typewriter(u.view);
           if (findState && (u.docChanged || u.viewportChanged || u.geometryChanged)) markCards(u.view);
           if (u.selectionSet || u.docChanged || u.focusChanged) tipFromCursor(u.view);
         }),
@@ -358,7 +475,7 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     if (e.key !== 'Escape' || !drag?.started) return;
     e.preventDefault(); e.stopPropagation();
     endDrag();
-    announce('Move cancelled.');
+    announce('Move canceled.');
   };
   const start = () => {
     drag.started = true;
@@ -368,7 +485,13 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     window.addEventListener('keydown', escape, true);
     announce(`Moving ${nameOf(drag.chip)}. Let go where it should go; Escape cancels.`);
   };
+  // A press on a chip that was let go somewhere else (over the toolbar, outside the window), or lost to a scroll or a
+  // switch of window, must not linger: the next ordinary click would be taken as its release and open the chip's form
+  // (#196, an Access opener under the line above it). A fresh press, a release outside the text, a canceled pointer,
+  // and the window losing focus each end a press that hasn't become a drag.
+  const stale = () => { if (drag && !drag.started) endDrag(); };
   view.contentDOM.addEventListener('pointerdown', e => {
+    if (drag && !drag.started) endDrag();
     if (drag || (e.button !== 0 && e.pointerType === 'mouse')) return;
     const el = e.target.closest && e.target.closest('.di-tidy-chip');
     if (!el || !view.state.field(tidyOn)) return;
@@ -401,6 +524,9 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     const d = drag;
     if (!d.started) {
       endDrag();
+      // A click is a press and a release on the same chip: let go anywhere else, it is the text's, not the chip's.
+      const on = e.target.closest && e.target.closest('.di-tidy-chip');
+      if (on !== d.el && !(on && d.el && !d.el.isConnected && Number(on.dataset.from) === d.chip.from)) return;
       // A click (or a tap): its form opens, as before.
       view.dispatch({ selection: { anchor: d.chip.from } });
       open(d.chip.from);
@@ -418,7 +544,17 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     announce(`Moved ${t.whole ? 'the whole box' : nameOf(d.chip)} ${whereNow(r.text, r)}.`);
   });
   view.contentDOM.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) endDrag(); });
+  // The text is in a shadow root: a window listener sees its host as the target, so ask the event's path.
+  const outside = e => { if (drag && e.pointerId === drag.id && !(e.composedPath?.() || [e.target]).includes(view.contentDOM)) stale(); };
+  window.addEventListener('pointerup', outside, true);
+  window.addEventListener('pointercancel', outside, true);
+  window.addEventListener('blur', stale);
+  view.contentDOM.addEventListener('blur', stale);
 
+  // No typewriter jump while a selection is being dragged out; once the button is let go, the caret's line is centered.
+  view.contentDOM.addEventListener('mousedown', () => { tidyPointerDown = true; }, true);
+  const tidyMouseUp = () => { if (tidyPointerDown) { tidyPointerDown = false; if (view.state.field(focusOn)) typewriter(view); } };
+  document.addEventListener('mouseup', tidyMouseUp);
   host.tidyView = view;   // for tests and the browser console
   // Events the editor listens for on the text pane, from the editable part (scroll from the scroller).
   for (const type of ['keydown', 'keyup', 'mousedown', 'click', 'dragstart', 'dragend', 'contextmenu']) view.contentDOM.addEventListener(type, e => fire(type, e));
@@ -501,6 +637,12 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
   view.scrollDOM.addEventListener('scroll', () => { if (!tip.hidden) hideTip(); }, { passive: true });
   view.contentDOM.addEventListener('blur', () => { if (tipWhy === 'key') hideTip(); });
 
+  // A click in the text always ends with the focus there, so typing works: Safari can leave it on the dialog around the
+  // editor. Not for a chip, whose click opens its form.
+  view.contentDOM.addEventListener('mouseup', e => {
+    if (e.button === 0 && !view.hasFocus && !e.target.closest?.('.di-tidy-chip')) view.focus();
+  });
+
   const src = {
     tidy: true,
     element: host,
@@ -523,6 +665,8 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     },
     focus() { view.focus(); },
     get focused() { return view.hasFocus; },
+    /** Scroll so that an offset is near the top of the pane, with what follows it in view. */
+    showFrom(at) { view.dispatch({ effects: EditorView.scrollIntoView(Math.min(at, view.state.doc.length), { y: 'start', yMargin: 48 }) }); },
     get scrollTop() { return view.scrollDOM.scrollTop; },
     set scrollTop(v) { view.scrollDOM.scrollTop = v; },
     get clientWidth() { return view.scrollDOM.clientWidth; },
@@ -571,8 +715,28 @@ export function tidySource(cm, { label, chips, open, tidy = true, announce = () 
     },
     /** Redraw the chips (their words changed: a record came in, a label was renumbered). */
     refresh() { view.dispatch({ effects: setTidy.of(view.state.field(tidyOn)) }); },
+    /** Focus mode on or off: the caret's paragraph bright, the rest dimmed, its line kept near the middle. */
+    setFocus(on) {
+      host.classList.toggle('di-focus-on', !!on);
+      view.dispatch({ effects: setFocusMode.of(!!on) });
+      if (on) typewriter(view);
+    },
+    get focusMode() { return view.state.field(focusOn); },
     /** Read only, or not (comment-only mode). */
-    setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(on ? [EditorState.readOnly.of(true), EditorView.editable.of(true)] : []) }); }
+    setReadOnly(on) { view.dispatch({ effects: readOnly.reconfigure(on ? [EditorState.readOnly.of(true), EditorView.editable.of(true)] : []) }); },
+    /** Spelling (and autocorrect, autocapitalize) on or off. */
+    setSpellcheck(on) { view.dispatch({ effects: spelling.reconfigure(spellAttrs(!!on)) }); },
+    /** Take CodeMirror down: its own listeners on the document and window, and its observers (editor.destroy()). */
+    destroy() {
+      if (drag) endDrag();   // its Escape listener is on the window
+      window.removeEventListener('pointerup', outside, true);
+      window.removeEventListener('pointercancel', outside, true);
+      window.removeEventListener('blur', stale);
+      clearTimeout(noteTimer); clearTimeout(tipTimer);
+      document.removeEventListener('mouseup', tidyMouseUp);
+      for (const k of Object.keys(listeners)) delete listeners[k];
+      view.destroy();
+    }
   };
   return src;
 }

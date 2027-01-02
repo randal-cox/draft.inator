@@ -14,16 +14,16 @@ const { renderArticle } = await import('../src/editor/editor.js');
 const md = s => s.split(/\n{2,}/).map(p => (/^DRAFTPH\d+X$/.test(p.trim()) ? p : `<p>${p}</p>`)).join('\n');
 const tex = t => findMath(t).filter(m => m.kind === 'math').map(m => m.tex);
 
-test('inline maths follows Pandoc\'s dollar rule, so prices stay prose', () => {
+test('inline math follows Pandoc\'s dollar rule, so prices stay prose', () => {
   assert.deepEqual(tex('If $p \\ge 0.10$ then $n = 29$.'), ['p \\ge 0.10', 'n = 29']);
   assert.deepEqual(tex('It cost $5 and $10 to print.'), [], 'two prices');
   assert.deepEqual(tex('Between $5-$10.'), [], 'a closing $ before a digit');
-  assert.deepEqual(tex('A literal \\$x$ is not maths.'), [], 'an escaped dollar');
+  assert.deepEqual(tex('A literal \\$x$ is not math.'), [], 'an escaped dollar');
   assert.deepEqual(tex('$ x$ and $x $'), [], 'a space just inside');
   assert.deepEqual(findMath('Use `$x$` in code.', at => at >= 4 && at < 9), [], 'code is text');
 });
 
-test('displayed maths, with an optional label; a blank line ends it', () => {
+test('displayed math, with an optional label; a blank line ends it', () => {
   const f = findMath('Solving for n:\n\n$$ n \\ge \\frac{\\log(1-C)}{\\log(1-p)} $$ {#eq:sample-size}\n\nThen $$a\n\nb$$.');
   const d = f.filter(m => m.display);
   assert.equal(d.length, 1);
@@ -42,7 +42,7 @@ test('labels are numbered in order, by kind; duplicates and missing references a
   assert.deepEqual(problems.map(p => p.code), ['ref-missing', 'math-error']);
 });
 
-test('maths renders as MathML with no inline styles; a mistake shows the source and says what is wrong', () => {
+test('math renders as MathML with no inline styles; a mistake shows the source and says what is wrong', () => {
   const ok = mathHTML({ tex: 'R \\approx \\frac{f_1}{m}', display: true, label: 'eq:r' }, katex, { number: 4 });
   assert.match(ok.html, /^<div class="di-equation" id="eq:r"><span class="katex"><math/);
   assert.match(ok.html, /<span class="di-eq-number">\(4\)<\/span><\/div>$/);
@@ -79,7 +79,7 @@ test('draft-inator check reports problems with their places, and passes a clean 
   assert.deepEqual(checkText('$$x$$ {#eq:a}\n\nSee {ref eq:a}.', { katex }), []);
 });
 
-test('the Equation dialog writes plain Markdown maths, and its palette wraps a selection', async () => {
+test('the Equation dialog writes plain Markdown math, and its palette wraps a selection', async () => {
   const { insertSnippet, writeEquation, PALETTE } = await import('../src/editor/equation.js');
   assert.equal(writeEquation({ tex: ' a+b ', display: false }), '$a+b$');
   assert.equal(writeEquation({ tex: 'x', display: true, name: 'one' }), '$$ x $$ {#eq:one}');
@@ -96,7 +96,7 @@ test('the Equation dialog names each palette key from its face, and its preview 
   const { keyName, PALETTE } = await import('../src/editor/equation.js');
   assert.equal(keyName('a/b', '\\frac{|}{}', 'Fraction'), 'a/b, Fraction');
   assert.equal(keyName('≤', '\\le ', undefined), '≤, \\le');
-  assert.equal(keyName('text', '\\text{|}', 'Words inside maths'), 'text, Words inside maths');
+  assert.equal(keyName('text', '\\text{|}', 'Words inside math'), 'text, Words inside math');
   assert.equal(keyName('aligned', 'x', 'Lines aligned at ='), 'Lines aligned at =', 'a name that already holds the face is kept');
   // Label in Name (WCAG 2.5.3): every key's accessible name holds what the key shows.
   for (const g of PALETTE) for (const [face, snippet, name] of g.items) assert.ok(keyName(face, snippet, name).includes(face), face);
@@ -105,7 +105,7 @@ test('the Equation dialog names each palette key from its face, and its preview 
   assert.match(src, /el\('div', \{ class: 'di-eq-shown[^}]*role: 'group'[^}]*'aria-label': 'How it reads'/);
 });
 
-test('draft-inator check finds a figure label written after a caption that holds a citation and maths', async () => {
+test('draft-inator check finds a figure label written after a caption that holds a citation and math', async () => {
   const { checkText } = await import('../tools/check.js');
   const text = '{figure a.png | alt:"x" | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | cue:"Bell 1992"}" | label:fig:curve}\n\nAs {ref fig:curve} shows.\n';
   assert.deepEqual(checkText(text, { katex }).map(d => d.code), [], 'the label is found, so the reference is fine');
@@ -113,11 +113,11 @@ test('draft-inator check finds a figure label written after a caption that holds
   assert.deepEqual(checkText(braces, { katex }).map(d => d.code), [], 'and after an escaped brace');
 });
 
-test('a caption draws its own citations, maths, and references once, inside the figure', () => {
+test('a caption draws its own citations, math, and references once, inside the figure', () => {
   const a = '{figure /a.png | alt:"A" | label:fig:depth | caption:"Size against $\\frac{a}{b}$ {cite bell-1992-ritual | cue:"Bell 1992"}, as {ref fig:depth}."}\n\nAfter.';
   const r = renderArticle(a, { render: md, math: katex });
   const cap = /<figcaption>([\s\S]*?)<\/figcaption>/.exec(r.html)[1];
-  assert.match(cap, /<math/, 'the maths is drawn');
+  assert.match(cap, /<math/, 'the math is drawn');
   assert.match(cap, /class="di-ref" href="#fig:depth">Figure 1</, 'the reference is resolved');
   assert.match(cap, /class="cite"/, 'the citation is drawn in the caption');
   assert.equal((r.html.match(/class="cite"/g) || []).length, 1, 'and not drawn again after the figure');

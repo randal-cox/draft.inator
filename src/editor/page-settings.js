@@ -1,4 +1,5 @@
-// draft.inator: the Page tab of File → Document settings… (document-dialog.js): paper size, the headers and footers,
+// draft.inator: the Page tab of File → Document settings… (document-dialog.js): paper size (or a custom width and
+// height), portrait or landscape, the headers and footers,
 // what first pages carry, and margins and page numbering. The headers and footers are chosen on a small page: six
 // buttons where they print (upper and lower; left, center, and right), each showing a hint of what it says, the one
 // being edited highlighted. Choosing one reveals its editor beside the page, with room to work: the slot's text (a
@@ -11,16 +12,11 @@
 // JavaScript, no inline handlers; the small page's proportions are custom properties set through the CSSOM (allowed
 // under a strict style-src), never a style attribute.
 
+import { automaticPaper, textRoom } from './print.js';
+import { lengthMM, validValue } from './document.js';
 import { SLOTS, TOKENS, slotTexts, pageNumbers } from './pages.js';
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
-const MM = { mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6, px: 25.4 / 96 };
-/** A CSS length ("18mm", "1in", "54pt") in millimetres; null for anything else. */
-export function lengthMM(v) {
-  const m = /^(\d+(?:\.\d+)?|0)(mm|cm|in|pt|pc|px)?$/.exec(String(v ?? '').trim());
-  return m ? +m[1] * (MM[m[2] || 'mm'] ?? 1) : null;
-}
-
 const SHORT = { 'header.left': 'UL', 'header.center': 'UC', 'header.right': 'UR', 'footer.left': 'LL', 'footer.center': 'LC', 'footer.right': 'LR' };
 
 /**
@@ -40,13 +36,14 @@ const SHORT = { 'header.left': 'UL', 'header.center': 'UC', 'header.right': 'UR'
  * @param {(settings: object) => { width: string, height: string, margin: object }} [o.setupFor]  The page these
  *   settings give (print.js's pageSetup, with the host's page options and the locale), for the small page's shape and
  *   margins; with `{ ownMargins: true }`, the margins without the document's own (the placeholders: "Paper’s own: 18mm").
+ * @param {(values: Record<string, any>) => void} [o.change]  Set several settings at once, by path.
  * @param {(path: string) => void} [o.editInText]  Go to, or write, this section's block for a slot (the dialog closes).
  * @param {(message: string) => void} [o.announce]
  * @returns {{ element: HTMLElement, disclosures: HTMLDetailsElement[], update: (settings: object) => void,
  *   focusSlot: (path: string) => void, select: (path: string|null) => void, selected: () => string|null }}
  *   Paths are settings' paths ('page.header.right').
  */
-export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample = () => ({}), setupFor = null, editInText = null, announce = () => {} }) {
+export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample = () => ({}), setupFor = null, editInText = null, change = () => {}, announce = () => {} }) {
   const control = path => rows.get(path)?.control;
   let selected = null, lastSettings = null;
 
@@ -57,7 +54,6 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     b.addEventListener('click', () => { select('page.' + s.path); control('page.' + s.path)?.focus(); });
     return [s.path, b];
   }));
-  const miniCaption = el('p', { class: 'di-hint di-mini-caption', id: id + '-mini-cap' });
   // The margins: the text's area drawn to scale inside dashed lines, and a way in from each side.
   const marginButtons = new Map(SIDES.map(side => {
     // Each shows the direction it sets: ↔ for the sides, ↕ for the top and bottom (on the dashed lines, in the left margin).
@@ -67,7 +63,7 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     b.addEventListener('click', () => { select('margins'); control('page.margin.' + (same() ? 'top' : side))?.focus(); });
     return [side, b];
   }));
-  const mini = el('div', { class: 'di-mini-page', role: 'group', 'aria-label': 'Headers, footers, and margins: choose a place on the page', 'aria-describedby': miniCaption.id }, [
+  const mini = el('div', { class: 'di-mini-page', role: 'group', 'aria-label': 'Headers, footers, and margins' }, [
     el('div', { class: 'di-mini-body', 'aria-hidden': 'true' }, Array.from({ length: 14 }, (_, i) => el('span', { class: 'di-mini-line' + (i === 0 ? ' di-mini-heading' : '') }))),
     ...marginButtons.values(),
     el('div', { class: 'di-mini-band di-mini-head' }, SLOTS.slice(0, 3).map(s => buttons.get(s.path))),
@@ -126,17 +122,51 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
   sameBox.addEventListener('change', () => { showSame(); copyTop(); announce(same() ? 'Margins: the same on all sides.' : 'Margins: each side its own.'); control('page.margin.top')?.focus(); });
   let sameSet = false;   // set once from the values the dialog opens with, then the writer's
 
-  const none = el('p', { class: 'di-hint di-slot-none', text: 'Choose a place on the page.' });
-  const split = el('div', { class: 'di-page-slots' }, [el('div', { class: 'di-mini-wrap' }, [mini, miniCaption]), el('div', { class: 'di-slot-side' }, [none, editor, marginEditor])]);
+  const split = el('div', { class: 'di-page-slots' }, [el('div', { class: 'di-mini-wrap' }, [mini]), el('div', { class: 'di-slot-side' }, [editor, marginEditor])]);
 
   // Page numbering, behind a disclosure: set once, rarely changed.
   const numberPaths = ['page.numbering.start', 'page.numbering.from_section', 'page.numbering.restart_at_sections'];
   const numbering = disclosure({ key: 'page-numbers', label: 'Page numbers', kids: numberPaths.map(p => rowEls.get(p)).filter(Boolean) });
   numbering.paths = numberPaths;
 
+  // The paper: its size, a custom one's width and height (shown only then), and which way it lies. The fields say the
+  // page as it lies: turning a custom page swaps them, and typing a wider page than it is tall makes it landscape.
+  const sides = ['page.width', 'page.height'], valid = (s, p) => { const v = s?.page?.[p.slice(5)]; return !!v && validValue(p, v); };
+  const sized = s => s?.page?.size === 'custom' && sides.every(p => valid(s, p));
+  const sideRows = el('div', { class: 'di-page-margins di-page-sides' }, sides.map(p => rowEls.get(p)).filter(Boolean));
+  const paperNote = el('p', { class: 'di-doc-note di-paper-note', role: 'status', hidden: true });
+  let named = null;   // the page before Custom was chosen, which its width and height start from
+  control('page.size')?.addEventListener('change', () => {
+    if (lastSettings?.page?.size !== 'custom' || sized(lastSettings) || !named) return;
+    change({ 'page.width': named.width, 'page.height': named.height });
+  });
+  control('page.orientation')?.addEventListener('change', () => {
+    if (!sized(lastSettings)) return;
+    const { width, height, orientation } = lastSettings.page, w = lengthMM(width), h = lengthMM(height);
+    if (orientation === 'landscape' ? w < h : w > h) change({ 'page.width': height, 'page.height': width });
+  });
+  for (const p of sides) control(p)?.addEventListener('input', () => {
+    if (!sized(lastSettings)) return;
+    const w = lengthMM(lastSettings.page.width), h = lengthMM(lastSettings.page.height), lies = w > h ? 'landscape' : 'portrait';
+    if (w !== h && lies !== lastSettings.page.orientation) { change({ 'page.orientation': lies }); announce(`Orientation: ${lies}.`); }
+  });
+  function drawPaper(settings, setup) {
+    const custom = settings.page?.size === 'custom';
+    sideRows.hidden = !custom;
+    if (!custom) named = setup;
+    // A page written wider than tall with no orientation is landscape all the same: say so.
+    const w = lengthMM(setup.width), h = lengthMM(setup.height);
+    if (w !== h) for (const r of control('page.orientation')?.querySelectorAll?.('input') || []) r.checked = r.value === (w > h ? 'landscape' : 'portrait');
+    const room = textRoom(setup);
+    const said = custom && !sized(settings) ? `Give the paper a width and a height. Until then, pages are ${setup.size}.`
+      : Math.min(room.width, room.height) < 25 ? 'These margins leave too little room for text on this paper. Use smaller margins or a larger paper.' : '';
+    if (paperNote.textContent !== said) paperNote.textContent = said;
+    paperNote.hidden = !said;
+  }
+
   const element = el('div', { class: 'di-doc-page' }, [
     el('p', { class: 'di-hint', text: 'For Pages layout and printing: the paper, and what each page carries in its margins.' }),
-    rowEls.get('page.size'), el('h4', { class: 'di-page-subhead', text: 'Headers, footers, and margins' }), split,
+    el('div', { class: 'di-page-paper' }, [rowEls.get('page.size'), sideRows, rowEls.get('page.orientation'), paperNote].filter(Boolean)), el('h4', { class: 'di-page-subhead', text: 'Headers, footers, and margins' }), split,
     rowEls.get('page.first_page'), rowEls.get('page.section_first_page'), numbering].filter(Boolean));
 
   const labelOf = path => SLOTS.find(s => 'page.' + s.path === path)?.label || '';
@@ -147,7 +177,7 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     for (const [p, b] of buttons) { const on = 'page.' + p === selected; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('di-mini-current', on); }
     for (const b of marginButtons.values()) { b.setAttribute('aria-pressed', String(selected === 'margins')); b.classList.toggle('di-mini-current', selected === 'margins'); }
     for (const s of SLOTS) { const r = rowEls.get('page.' + s.path); if (r) r.hidden = 'page.' + s.path !== selected; }
-    editor.hidden = !slot; marginEditor.hidden = selected !== 'margins'; none.hidden = !!selected;
+    editor.hidden = !slot; marginEditor.hidden = selected !== 'margins';
     if (!slot) { split.dataset.selected = selected || ''; if (lastSettings) update(lastSettings); return; }
     split.dataset.selected = selected ? selected.replace(/^page\./, '') : '';
     if (selected) editTitle.textContent = `${labelOf(selected)} ${selected.includes('header') ? 'header' : 'footer'}`;
@@ -168,9 +198,8 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
       b.classList.toggle('di-mini-filled', !!text);
       b.setAttribute('aria-label', `${x.label}: ${text ? `“${text}”` : 'empty'}`);
     }
-    // One line, cut short with an ellipsis when the section's title is long; the whole of it on hover (and read out).
-    miniCaption.textContent = `Page 2 of ${s.pages || 'the document'}${sections[0]?.title ? `, in “${sections[0].title}”` : ''}`;
-    miniCaption.title = miniCaption.textContent;
+    // Which page the places show is said to a screen reader alone.
+    mini.setAttribute('aria-label', `Headers, footers, and margins, as on page 2 of ${s.pages || 'the document'}${sections[0]?.title ? `, in “${sections[0].title}”` : ''}`);
     drawMargins(settings);
     if (!selected || selected === 'margins') return;
     const p = selected.replace(/^page\./, ''), [row, col] = p.split('.');
@@ -194,7 +223,14 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     try { setup = setupFor(settings); own = setupFor(settings, { ownMargins: true }); } catch { return; }
     const w = lengthMM(setup.width), h = lengthMM(setup.height);
     if (!w || !h) return;
-    mini.style.setProperty('--di-mini-ratio', `${w} / ${h}`);
+    const auto = [...(control('page.size')?.options || [])].find(x => x.value === 'auto'), words = automaticPaper(setupFor);
+    if (auto && auto.textContent !== words) auto.textContent = words;
+    drawPaper(settings, setup);
+    // To scale, the longer side the same length for every paper, so landscape is portrait turned: wider and shorter. A
+    // very long strip is drawn less long, so its six places can still be chosen.
+    const ratio = Math.min(3, Math.max(1 / 3, w / h));
+    mini.style.setProperty('--di-mini-ratio', ratio === w / h ? `${w} / ${h}` : String(ratio));
+    mini.style.setProperty('--di-mini-w', `${(Math.min(1, ratio) * 100).toFixed(2)}%`);
     for (const side of SIDES) {
       const mm = lengthMM(setup.margin[side]) ?? 0, of = side === 'top' || side === 'bottom' ? h : w;
       mini.style.setProperty('--di-mini-m' + side[0], `${Math.min(45, (mm / of) * 100).toFixed(2)}%`);

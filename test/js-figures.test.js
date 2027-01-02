@@ -60,12 +60,12 @@ test('every js figure in the fixture round-trips through the pure module, and a 
   }
 });
 
-test('quoted pipes, escaped braces, maths, and markers stay inside their option', () => {
+test('quoted pipes, escaped braces, math, and markers stay inside their option', () => {
   const f = findJsFigures(fixture).find(x => x.label === 'fig:wave').fig;
   const alt = f.options.find(o => o.key === 'alt'), caption = f.options.find(o => o.key === 'caption');
   assert.equal(alt.value, 'A wave | with a quoted pipe');
-  assert.equal(caption.value, 'Braces \\{a, b\\}, a lone \\}, maths $x^{2}$, and {cite bell-1992-ritual | cue:"Bell 1992"}');
-  assert.deepEqual(f.options.map(o => o.key), ['label', 'alt', 'caption', 'amplitude', 'frequency', 'colour', 'style', 'bars']);
+  assert.equal(caption.value, 'Braces \\{a, b\\}, a lone \\}, math $x^{2}$, and {cite bell-1992-ritual | cue:"Bell 1992"}');
+  assert.deepEqual(f.options.map(o => o.key), ['label', 'alt', 'caption', 'amplitude', 'frequency', 'color', 'style', 'bars']);
 });
 
 test('numbers keep their written form: .60, 1e-3, -0, and +2 are read as numbers and never respelled', () => {
@@ -132,6 +132,10 @@ test('unknown settings are reported as errors and kept, never dropped', () => {
   assert.ok(serializeFigure(tight.fig).includes('data-id:7'));
   const r = readParams(parseFigure(CONTAMINATION.replace('seed:1992', 'seed:1992 | sede:3')), contamination);
   assert.deepEqual(r.unknown, ['sede']);
+  // US spelling only (Randal, 26 Dec 2026): the wave's colour: is a setting it doesn't have, reported and kept.
+  const old = readParams(parseFigure('{figure js:wave | colour:green}'), wave);
+  assert.deepEqual(old.unknown, ['colour']);
+  assert.equal(readParams(parseFigure('{figure js:wave | color:green}'), wave).values.color, 'green');
   const odd = readParams(parseFigure('{figure js:wave | amplitude:1 | amplitude:.5 | stray}'), wave);
   assert.deepEqual(odd.errors.map(e => e.code).sort(), ['not-an-option', 'repeated']);
 });
@@ -154,7 +158,7 @@ test('typed settings: ranges, whole numbers, choices, yes or no, defaults, requi
   // Not written: the default, with a warning; or, for a required setting, an error.
   const p = readParams(parseFigure('{figure js:wave | amplitude:.5}'), wave);
   assert.equal(p.values.frequency, 2);
-  assert.deepEqual(p.missing, ['frequency', 'colour', 'style', 'bars']);
+  assert.deepEqual(p.missing, ['frequency', 'color', 'style', 'bars']);
   assert.ok(p.warnings.every(w => w.code === 'default'));
   const q = readParams(parseFigure(CONTAMINATION.replace(' | seed:1992', '')), contamination);
   assert.deepEqual(q.errors.map(e => [e.key, e.code]), [['seed', 'missing']]);
@@ -192,21 +196,21 @@ test('the global registry in forms.js: blocks register renderers by name, as the
 
 test('a new figure writes every setting with its default, so a later default can\'t change it', () => {
   assert.equal(newFigureTag('wave', wave, { label: 'fig:w', alt: 'A "wave"' }),
-    '{figure js:wave | label:fig:w | alt:"A \\"wave\\"" | amplitude:0.8 | frequency:2 | colour:blue | style:line | bars:24}');
+    '{figure js:wave | label:fig:w | alt:"A \\"wave\\"" | amplitude:0.8 | frequency:2 | color:blue | style:line | bars:24}');
   assert.equal(quoteValue('a "c" \\ d'), '"a \\"c\\" \\\\ d"');
   assert.equal(readValue(quoteValue('a "c" \\ d')), 'a "c" \\ d');
   assert.equal(writeValue('blue'), 'blue');
   assert.equal(writeValue('two words'), '"two words"');
 });
 
-test('rendering is async and cancellable; a slow or failing renderer rejects instead of hanging', async () => {
+test('rendering is async and cancelable; a slow or failing renderer rejects instead of hanging', async () => {
   const slow = { params: {}, render: (p, { signal }) => new Promise((ok, no) => { const t = setTimeout(() => ok('<svg/>'), 5000); signal.addEventListener('abort', () => { clearTimeout(t); no(Object.assign(new Error('stopped'), { name: 'AbortError' })); }); }) };
   const c = new AbortController();
   const p = renderFigure(slow, {}, { signal: c.signal });
   c.abort();
   await assert.rejects(p, e => e.name === 'AbortError');
-  await assert.rejects(renderFigure(slow, {}, { signal: AbortSignal.abort() }), e => e.name === 'AbortError', 'already cancelled');
-  // A renderer that ignores the signal is cancelled all the same.
+  await assert.rejects(renderFigure(slow, {}, { signal: AbortSignal.abort() }), e => e.name === 'AbortError', 'already canceled');
+  // A renderer that ignores the signal is canceled all the same.
   const deaf = { params: {}, render: () => new Promise(ok => setTimeout(() => ok('<svg/>'), 200)) };
   const d = new AbortController(), q = renderFigure(deaf, {}, { signal: d.signal });
   setTimeout(() => d.abort(), 10);
@@ -214,7 +218,7 @@ test('rendering is async and cancellable; a slow or failing renderer rejects ins
   await assert.rejects(renderFigure(deaf, {}, { timeout: 20 }), /longer than/);
   await assert.rejects(renderFigure({ params: {}, render() { throw new Error('boom'); } }, {}), /boom/);
   await assert.rejects(renderFigure({ params: {}, render: async () => undefined }, {}), /returned nothing/);
-  assert.match(await renderFigure(wave, { amplitude: 0.5, frequency: 2, colour: 'blue', style: 'line', bars: 24 }), /^<svg/);
+  assert.match(await renderFigure(wave, { amplitude: 0.5, frequency: 2, color: 'blue', style: 'line', bars: 24 }), /^<svg/);
   assert.equal(await renderFigure({ params: {}, render: async (p, { el }) => { el.innerHTML = '<svg>x</svg>'; } }, {}, { el: { innerHTML: '' } }), '<svg>x</svg>', 'drawn into el');
 });
 

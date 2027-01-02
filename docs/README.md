@@ -9,14 +9,14 @@ Start with whichever describes you; every document is listed below with what it'
 | **Adding the blocks to a Sveltia site** | [Getting started](getting-started.md), then [the build tools](tools.md) |
 | **An AI agent** | [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md) |
 | **Reviewing a pull request** | [Try it on your own computer](try-a-pull-request.md) |
-| **Trying it out** | The [live demos](https://randal-cox.github.io/draft.inator/demo/) |
+| **Trying it out** | The [website](https://randal-cox.github.io/draft.inator/) and its [gallery](https://randal-cox.github.io/draft.inator/demo/) |
 
 ## Current
 
 | Document | What it is |
 |---|---|
-| [writers.md](writers.md) | For writers: what's new in 0.6, every menu item, dialog, block, and shortcut in the editor, and the blocks in Sveltia |
-| [integration.md](integration.md) | For host developers: embedding the editor step by step, with collisions to avoid, and upgrading from 0.5 and from 0.4.0 |
+| [writers.md](writers.md) | For writers: what's new in 0.7, every menu item, dialog, block, and shortcut in the editor, and the blocks in Sveltia |
+| [integration.md](integration.md) | For host developers: embedding the editor step by step, with collisions to avoid, and upgrading from 0.6, 0.5, and 0.4.0 |
 | [api.md](api.md) | Reference: every export, `mountEditor` option, event, global, and CSS property (checked by `npm test`) |
 | [editor.md](editor.md) | The editor in depth: the design rules, and how each feature behaves and why (menus, printing, Pages layout, versions, merging, live figures, boxes, comments, import, Tidy, Proofread, document settings) |
 | [data-contract.md](data-contract.md) | What a host provides (`DRAFT_WORKS` and the other globals) and exactly what the blocks write; the only coupling to a host |
@@ -38,7 +38,7 @@ Their docs arrive with them; until they merge, nothing here describes them as bu
 |---|---|
 | #129 | Easier embedding: `destroy()`, the editor as its own size container, a `spellcheck` option, and toolbar items for hosts |
 | #132 | Proposal: one tag language for the inator apps (for Randal's decisions) |
-| #134 | Audience passages (`{access …}`) and anonymous reviewer copies |
+| #134 | Access conditions: `{access …}` passages for app-defined conditions, with an Access preview bar |
 | #162 | Google Docs import: Google's `.docx`, paste, host sources, and the import review |
 
 ## Designs (built, kept for their reasoning)
@@ -48,6 +48,7 @@ These were proposals; most of what they describe is now built. Where they and th
 
 | Document | Status |
 |---|---|
+| [tag-language.md](tag-language.md) | The shared tag language for cite, draft, cms, docs, and the hosts, with an audit of every tag in use. Decided by Randal, 27 Dec 2026 |
 | [versions-and-save.md](versions-and-save.md) | Proposal, 24 Dec 2026. Built: versions, Save, the Versions list, Recently deleted, Find in versions, and two tabs (0.5 and 0.6) |
 | [merging.md](merging.md) | Proposal, 24 Dec 2026. The merge engine and merge view built (0.6) |
 | [document-settings.md](document-settings.md) | Proposal, 24 Dec 2026. Built in 0.6: numbering, words, placement, citations, bundles, What counts and limits, layout, and page (headers, footers, margins); captions and the other settings it proposes not yet |
@@ -64,4 +65,4 @@ Kept as a record. Don't build from them without checking the roadmap.
 | [cms-inator-prd.md](cms-inator-prd.md) | Another product's requirements (22 Dec 2026): cms.inator, which uses draft.inator |
 | [explore-scholarly-writing.md](explore-scholarly-writing.md) | Exploration only (#35): a scholarly writing environment |
 | [import-sketch.md](import-sketch.md) | Feasibility sketch, 20 Nov 2026: importing typed citations (built since, with cite.inator) |
-| [requests/](requests/) | Requests to cite.inator before 21 Nov 2026; since then they are GitHub issues labelled `cite.inator` |
+| [requests/](requests/) | Requests to cite.inator before 21 Nov 2026; since then they are GitHub issues labeled `cite.inator` |

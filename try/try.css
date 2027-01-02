@@ -1,0 +1,24 @@
+.try-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: 1.5rem; }
+.try-bar label { font-weight: 600; }
+.try-bar select, .try-bar button { min-height: 44px; padding: 0 1rem; font: 600 1rem var(--sans); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 7px; }
+.try-bar button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; cursor: pointer; }
+.try-bar select { box-sizing: border-box; height: 44px; max-width: 100%; padding-right: 2.4rem; cursor: pointer; appearance: none; -webkit-appearance: none;
+  background: linear-gradient(45deg, transparent 50%, var(--link) 50%) right 1.3rem center / 6px 6px no-repeat, linear-gradient(-45deg, transparent 50%, var(--link) 50%) right 1rem center / 6px 6px no-repeat, var(--card); }
+.try-bar select:hover { border-color: var(--link); }
+.try-bar .plain { color: var(--link); }
+.try-bar .plain:hover { border-color: var(--link); }
+.try-bar .act { min-width: 6rem; color: #071f4a; background: var(--gold); border-color: var(--gold); }
+.try-bar .act:hover { background: #f1cb83; }
+.try-say { color: var(--muted); }
+.try-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.25rem; margin-block: 1rem 1.5rem; }
+.try-grid h2 { margin: 0; padding: .45rem .8rem; font: 700 .95rem var(--sans); background: var(--wash); }
+.try-code { display: grid; grid-template-rows: 3fr 2fr 2fr; gap: .8rem; height: 48rem; }
+.try-code section, .try-result { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.try-code section:focus-within { border-color: var(--link); }
+.try-code textarea { flex: 1; width: 100%; resize: none; padding: .7rem .8rem; border: 0; background: var(--card); color: var(--ink); font: .85rem/1.55 var(--mono); tab-size: 2; }
+.try-code textarea:focus-visible { outline-offset: -3px; }
+.try-result { height: 48rem; }
+.try-result iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+#try-error { margin: 0; padding: .6rem .8rem; background: #fce8e6; color: #7d150d; font: .9rem/1.45 var(--mono); }
+#try-error[hidden] { display: none; }
+@media (max-width: 60rem) { .try-grid { grid-template-columns: minmax(0, 1fr); } .try-result { height: 38rem; order: -1; } }

@@ -47,6 +47,10 @@ export const STORE = 'threads';
 export const COMMENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 export const STORE_OPEN = `{${TAG} ${STORE}}`;
 export const STORE_CLOSE = `{${TAG} end}`;
+/** The store's one entry that isn't a thread: the places marked OK in the anonymity check (anonymity.js). */
+export const OK_KEY = 'anonymity-ok';
+/** Is a store entry that one? (A thread has `messages`; a comment someone gave this id stays a comment.) */
+export const isOkEntry = (id, d) => id === OK_KEY && !!d && typeof d === 'object' && !Array.isArray(d) && !('messages' in d);
 
 // ---------- Reading ----------
 const blankAt = (s, j) => /^\n[ \t]*\n/.test(s.slice(j, j + 40));
@@ -126,7 +130,7 @@ export function readCommentTag(raw) {
 export const hasComments = text => /\{[ \t\n]*comment(?=[ \t\n|}])/.test(String(text ?? ''));
 
 /**
- * Every comment tag outside code, maths, HTML comments, and other tags, in order: { start, end, raw, tag }; and the
+ * Every comment tag outside code, math, HTML comments, and other tags, in order: { start, end, raw, tag }; and the
  * store block, found by its lines; and problems. The store's insides (JSON) are never read as tags.
  */
 function scan(text) {
@@ -238,7 +242,7 @@ export function findComments(text) {
   }
   if (data && !error) {
     for (const a of anchors) if (!Object.prototype.hasOwnProperty.call(data, a.id)) problems.push(located(text, a.open.start, a.open.end, `The comment ${a.id} has no thread in {comment threads}. Its anchors are kept.`));
-    for (const id of Object.keys(data)) if (!anchors.some(a => a.id === id)) problems.push(located(text, store.open.start, store.open.end, `The thread ${id} has no anchor in the text (its words were deleted). It is kept: delete it from the Comments list when it's done with.`));
+    for (const id of Object.keys(data)) if (!isOkEntry(id, data[id]) && !anchors.some(a => a.id === id)) problems.push(located(text, store.open.start, store.open.end, `The thread ${id} has no anchor in the text (its words were deleted). It is kept: delete it from the Comments list when it's done with.`));
   }
   const threads = [];
   const thread = (id, d) => {
@@ -251,7 +255,7 @@ export function findComments(text) {
   };
   const seen = new Set();
   for (const a of anchors) if (!seen.has(a.id)) { seen.add(a.id); threads.push(thread(a.id, data ? data[a.id] : undefined)); }
-  if (data) for (const [id, d] of Object.entries(data)) if (!seen.has(id)) { seen.add(id); threads.push(thread(id, d)); }
+  if (data) for (const [id, d] of Object.entries(data)) if (!seen.has(id) && !isOkEntry(id, d)) { seen.add(id); threads.push(thread(id, d)); }
   return { anchors, threads, store: store || null, tags, problems };
 }
 const str = v => (v == null ? '' : String(v));
@@ -467,7 +471,7 @@ export const commentOpen = id => `{${TAG} id:${id}}`;
 export const commentClose = id => `{${TAG} end | id:${id}}`;
 export const commentPoint = id => `{${TAG} point | id:${id}}`;
 
-// Where a selection's ends may go: never inside a tag, a code span, or maths; never before a line's Markdown marks
+// Where a selection's ends may go: never inside a tag, a code span, or math; never before a line's Markdown marks
 // (a heading's #, a list's -, a quote's >), so the line keeps its meaning.
 function settle(text, start, end) {
   const inCode = codeFinder(text);
@@ -616,6 +620,13 @@ export function mergeStores(base = {}, mine = {}, theirs = {}) {
   const out = {};
   for (const id of ids) {
     const b = base[id], m = mine[id], t = theirs[id];
+    // The places marked OK merge as a set: either side's new ones are kept, one either side took back is gone.
+    if ([b, m, t].some(x => x) && [b, m, t].every(x => !x || isOkEntry(id, x))) {
+      const all = { ...b, ...t, ...m }, has = (x, k) => Object.prototype.hasOwnProperty.call(x || {}, k);
+      const kept = Object.entries(all).filter(([k]) => !has(b, k) || (has(m, k) && has(t, k)));
+      if (kept.length) out[id] = Object.fromEntries(kept);
+      continue;
+    }
     const msgs = x => (x && Array.isArray(x.messages) ? x.messages : []);
     const bk = new Set(msgs(b).map(mkey));
     const added = x => msgs(x).filter(y => !bk.has(mkey(y)));
@@ -743,6 +754,12 @@ export function threadChanges(before, after) {
       if (qa !== qb) push(t.id, 'words', `${name}: now on “${qb}”`);
     }
   }
+  // The anonymity check's OKs: how many places were marked, or taken back.
+  const oks = f => { const d = f.store?.data?.[OK_KEY]; return isOkEntry(OK_KEY, d) ? Object.keys(d) : []; };
+  const oa = oks(fa), ob = oks(fb), on = ob.filter(k => !oa.includes(k)).length, off = oa.filter(k => !ob.includes(k)).length;
+  const places = n => `${n} place${n === 1 ? '' : 's'}`;
+  if (on) push(OK_KEY, 'anonymity', `${places(on)} marked OK in the anonymity check`);
+  if (off) push(OK_KEY, 'anonymity', `${places(off)} no longer marked OK in the anonymity check`);
   for (const o of fa.threads) {
     if (tb.has(o.id) && (tb.get(o.id).data || tb.get(o.id).messages.length)) continue;
     if (!o.data && !o.messages.length) continue;
@@ -934,7 +951,7 @@ export function commentsReport(text, { title = 'Comments', date = '', resolved =
   return {
     title, date,
     sections: shown.map(t => ({
-      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by}, ${whenText(t.resolved.at)}`}${t.urgent ? ', urgent' : ''})`,
+      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ''}`}${t.urgent ? ', urgent' : ''})`,
       rows: t.messages.map(m => [`${m.by}, ${whenText(m.at)}`, m.text.replace(/\s+/g, ' ')])
     })),
     notes: [shown.length ? countText(shown) + '.' : 'No comments.']

@@ -1,5 +1,5 @@
 // draft.inator: moving a chip (Tidy view's drag, and Alt+Shift+Arrow). A chip is a stretch of text shown compactly:
-// a citation, maths, a reference, a footnote, or, on lines of their own, a box's opener or end, a break, a figure, a
+// a citation, math, a reference, a footnote, or, on lines of their own, a box's opener or end, a break, a figure, a
 // table. Moving one moves its text byte for byte, options and all; the only other bytes that change are a single space
 // added or taken away beside it (so it doesn't glue to a word, or leave two spaces behind), or, for a block on lines of
 // its own, the blank line that keeps it a paragraph. So nothing a block reads or writes changes: the round-trip rule is

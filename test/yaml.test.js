@@ -111,8 +111,8 @@ test('a change given as an object edits inside a block map, touching only its li
   const own = 'document:    # ours\n    numbering:\n        equations: all  # every one\n\n        later: [x]\nlayout: essay\n';
   assert.equal(writeYaml(own, { document: { words: { fig: 'Fig.' } } }),
     'document:    # ours\n    numbering:\n        equations: all  # every one\n\n        later: [x]\n    words:\n        fig: Fig.\nlayout: essay\n');
-  assert.equal(writeYaml(own, { document: { numbering: { equations: 'labelled' } } }),
-    own.replace('equations: all  #', 'equations: labelled #'), 'only that line changes (its comment kept, one space before it, as for any key)');
+  assert.equal(writeYaml(own, { document: { numbering: { equations: 'labeled' } } }),
+    own.replace('equations: all  #', 'equations: labeled #'), 'only that line changes (its comment kept, one space before it, as for any key)');
   // A bare key becomes a map; CRLF is kept.
   assert.equal(writeYaml('document:\r\ntitle: A\r\n', { document: { words: { tab: 'Tab.' } } }), 'document:\r\n  words:\r\n    tab: Tab.\r\ntitle: A\r\n');
 });

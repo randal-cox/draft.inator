@@ -5,8 +5,9 @@
 // It needs Playwright (require('playwright')) with its Chromium. In the plain text box and in Tidy view: the head's
 // Revert is dimmed before anything is saved; type, Save, type more; Revert (the button) asks first, and Cancel changes
 // nothing; Revert puts the saved text back, and the list holds a "before revert" version with what was typed; Undo
-// puts that back in one step; then Save a named version…, type, and File → Revert to a named version ▸ goes back to
-// it. File → Revert to last save is dimmed when the text matches the last save.
+// puts that back in one step, and Redo the Revert again (⌘⇧Z with Caps Lock on too); then Save a named version…,
+// type, and File → Revert to a named version ▸ goes back to it. File → Revert to last save is dimmed when the text
+// matches the last save.
 const playwright = require('playwright');
 const engine = playwright[process.env.BROWSER || 'chromium'];
 const assert = require('node:assert/strict');
@@ -83,6 +84,14 @@ const listed = page => page.evaluate(async () => (await window.draftEditor.versi
       await page.locator('[data-cmd=undo]').click();
       await page.waitForTimeout(200);
       assert.equal(await text(page), typed, 'one Undo puts back what was typed');
+      // Redo brings the reverted text back, and no further. The key goes as "z" with Shift held, as with Caps Lock on:
+      // Tidy view read that as Undo, which took out the typing before the Revert too.
+      await page.keyboard.press('Control+Shift+z');
+      await page.waitForTimeout(200);
+      assert.equal(await text(page), saved, 'Redo puts the reverted text back');
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(200);
+      assert.equal(await text(page), typed, 'and Undo the typing again');
 
       // Save a named version…, type, then File → Revert to a named version ▸.
       await fileMenu(page);

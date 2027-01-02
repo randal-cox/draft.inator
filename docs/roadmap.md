@@ -9,38 +9,62 @@ The milestones after 0.6.0 ("Writing Together", pull request #158). Each has a t
 Themes and order agreed with Randal on 26 Dec 2026. Numbers are issues and pull requests; `[x]` is merged. Of these,
 the toolbar (#163) and Revert (#168) merged before 0.6.0 and are in it. The older sections further down hold the detail and history.
 
-### 0.6.1 · "Smoothing"
+### 0.6.1 · "Smoothing" (goes out with 0.7)
 
-Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed.
+Miscellaneous small things: what's already open, plus rough edges 0.6.0 exposed. There is no 0.6.1 release: this is
+part of 0.7 (Randal, 31 Dec 2026).
 
 - [x] Revert to last save and to a named version (#168).
 - [x] Toolbar and menus from one definition, with Customize toolbar (#163).
-- [ ] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
-- [ ] Status line options, with "kept in this browser" off where hosts save.
-- [ ] The logo, `{✒}` (#166).
-- [ ] Zoom and focus mode.
-- [ ] Page orientation per section.
-- [ ] Column gap, divider line, and balancing.
-- [ ] The `{heading}` running-head token.
+- [x] Embedding fixes: `destroy()`, spellcheck, toolbar items, and narrow boxes (#129).
+- [x] Status line options (#176), with "kept in this browser" off where hosts save.
+- [x] The logo, `{✒}` (#166), on the website (#223).
+- [x] Zoom and focus mode (#176).
 - [x] "Explain this chip" on hover.
 - [x] The command palette.
-- [ ] Google Docs import, round two, if it merges soon; it is also the seed of 0.8 (#162, #167).
+- [x] Google Docs import, round two; it is also the seed of 0.8 (#162, #167).
 
-### 0.7 · "Who sees what"
+### 0.7.0 · "Who sees what" (1 Jan 2027)
 
-The audience and grammar decisions that hosts are waiting on.
+Who can see which words, and checking it. This is what is already built (Randal, 1 Jan 2027).
 
-- [ ] `{access …}` and reviewer copies, plus cms.inator's host options (#134).
-- [ ] The tag spec 1.0: Randal's answers, id-paired tags, the host namespace, and the migration path (#132).
-- [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
-- [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
-- [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
+- [x] Access conditions: `{access …}` for app-defined conditions, the preview control, and Check anonymity (#134). The check goes one place at a time, with
+      its OKs kept with the article. When draft.inator goes multilingual, its phrases, headings, and suggested words
+      need rules for each language (Randal, 31 Dec 2026): they are English only.
+- [x] Names and topics to keep private, given by the app (#225).
+- [x] Access summary: Tools → Access summary… shows who reads which words, passage by passage, with what can't be read
+      first (Randal, 31 Dec 2026).
+- [x] Done, Save, and Discard (#209, #211, #213), and host images, byline, and read-only history, for docs.inator.
+- [x] For an app around the editor: Save beside the menus, no repeated title, and saved figures called Saved (#238).
+- [x] The page three ways: Web, Print, and Annotated (#228), and columns that print in Safari (#236).
+- [x] A website: gallery, Try it, How to cite, and the documents (#223).
+
+### 0.7.5 · "On paper"
+
+A small release about the printed page (Randal, 1 Jan 2027).
+
+- [x] Landscape pages, and paper of any size, such as 11 × 13 inches (Randal, 1 Jan 2027). It adds to the data contract.
+- [ ] One large page printed across several sheets, to be joined (tiling; Randal, 1 Jan 2027).
+- [x] Column gap and divider line (Randal, 1 Jan 2027).
+- [ ] The column line's own look: its thickness, style, and color (Randal, 1 Jan 2027).
+- [ ] Column balancing.
+- [ ] Page orientation per section.
+- [ ] The `{heading}` running-head token.
+- [ ] Watermarks (Randal, 1 Jan 2027; for later): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every
+      page in Print and on paper, as Google Docs has.
+- [ ] A header and footer for Annotated's outer page (Randal, 1 Jan 2027; for later), optional, saying what the copy is and
+      which app it came from. The article's own headers and footers stay inside the smaller page.
 
 ### 0.8 · "In and out"
 
-Import and export.
+Import and export, and other people's changes.
 
+- [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
+- [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
 - [ ] Google Docs import, the big push, building on 0.6.1's round two (#162).
+- [ ] A Google Doc's comments and version history (Randal, 1 Jan 2027: "powerful for proving who contributed"; #194).
+      Comments come with who said what and when. Google gives other apps only some of the versions it keeps, each with the last
+      person to change it, so the gaps are shown and nobody is credited by guessing.
 - [ ] DOCX import.
 - [ ] PDF import.
 - [ ] The long-manuscript test: a long private manuscript imported, checked, and written back.
@@ -54,8 +78,11 @@ Import and export.
 Making long documents easy to find your way around, and making the source calm.
 
 - [ ] Receding markers, and heading `##` as a badge.
-- [ ] Link URLs as chips.
-- [ ] Typographic chips (Randal, 26 Dec 2026): make visible what Markdown's space rules hide or throw away. A line break inside a paragraph (today two invisible trailing spaces or a backslash), `{tab}`, a non-breaking space (keeps "p. 94" or "10 km" together), a thin space, a soft hyphen (a place a long word may break), a non-breaking hyphen, and `{space}` for space Markdown would collapse. Each shows as a small chip in Tidy view and writes back exactly as it came in. `{tab}` is what rulers and tab stops will need (see Someday).
+- [x] Link URLs as chips (31 Dec 2026): the words stay text, the address is behind a small ↗ that opens a Link dialog
+  ([editor.md](editor.md#tidy-view)). Reference links and bare addresses stay as written.
+- [ ] Typographic chips (Randal, 26 Dec 2026), **partly done** (the first slice, brought forward: spaces, `{space …}`
+  and the non-breaking and thin spaces; line breaks with the space after them, `{break line 2}`, `{break line 12pt}`;
+  and soft and non-breaking hyphens, each a chip you change in place; still to do: `{tab}`, with rulers): make visible what Markdown's space rules hide or throw away. A line break inside a paragraph (today two invisible trailing spaces or a backslash), `{tab}`, a non-breaking space (keeps "p. 94" or "10 km" together), a thin space, a soft hyphen (a place a long word may break), a non-breaking hyphen, and `{space}` for space Markdown would collapse. Each shows as a small chip in Tidy view and writes back exactly as it came in. `{tab}` is what rulers and tab stops will need (see Someday).
 - [ ] The optional `{list …}` opener for bullet and number styles.
 - [ ] The document map: a slim outline you can drag sections around in.
 - [ ] `{toc}`, with page numbers in Pages view.
@@ -80,21 +107,27 @@ One resource seam for everything a host owns, and what it unlocks; all before 1.
 
 Stable promises and help, so other apps can rely on draft.
 
+- [ ] The tag spec 1.0: decided by Randal on 27 Dec 2026 (#132); still to come: the shared reader, the registry in code, and the `kr:` migration.
 - [ ] A stable data contract and tag spec, with an upgrade policy.
 - [ ] Single-source help: in-UI help, the writers' guide from it, and a tutorial apps can brand.
 - [ ] The compact editor for small text boxes: "draft everywhere" (#165).
 - [ ] The test matrix: Safari, Firefox, a real screen reader, and a 60-page document.
 - [ ] Theming tokens and the shared inator look.
+- [ ] Toolbar sets for different writers (Randal, 1 Jan 2027), from a few buttons to all of them. The app picks the one a
+      writer starts with; the writer can pick another in Customize toolbar. Every command stays in the menus.
+- [ ] An interface review (Randal, 1 Jan 2027): critics go through every screen for things that are hidden, unclear, or in
+      the wrong place, then a few people do the same by hand.
 
 ### Next phase (after 1.0)
 
+- [ ] The claim anchor (Randal, 26 Dec 2026): id-paired `{claim id:…}…{claim end id:…}` around a statement, with chips and Format ▸ Mark as claim. The app keys its source materials and check records to the claim id and owns them; nothing about checks is written into the page. Claim checking itself comes after 1.0 (#180, #181).
 - [ ] Lightweight checks from book.inator: algorithms and small JS models, all optional. In order: an abbreviation ledger, numbers that agree across abstract, results, tables, and captions, claims that changed strength between versions, impossible statistics, and units; then optional extras (small retext rules, readability, Harper) behind a switch, with draft working the same without them ([prose-tools-from-book.md](prose-tools-from-book.md)).
 - [ ] LLM-assisted checks behind rules, optional, including accountable citation checking (with cite.inator).
 
 ### Someday
 
 - Rulers, and dragging margins on the page.
-- Rulers and tab stops (Randal, 26 Dec 2026). The align tag is the start of a generalisation:
+- Rulers and tab stops (Randal, 26 Dec 2026). The align tag is the start of a generalization:
   `{rule left:0.25 left:0.5 decimal:0.75 …}` … `{rule end}`, setting tab stops for the lines inside. The open problem
   is that Markdown has no tab, so a tab character or a `{tab}` token would be needed, which drifts further from plain
   Markdown.
@@ -103,6 +136,8 @@ Stable promises and help, so other apps can rely on draft.
 - Diagrams as live figures (Mermaid-style), and simple drawing.
 - A desktop draft: local files, and Christopher's launcher app.
 - Table cell merging, and spreadsheet-like table formulas.
+- Nested tables (a table inside a table's cell); for now an import keeps the outer table and flattens the inner one.
+- Interactive widgets for structured content (for example, character sheets) as plug-ins.
 - Full editing on phones.
 - Other languages for the UI (i18n).
 - Templates and building blocks shared across apps (letter, article, event packet).
@@ -124,8 +159,8 @@ In this order (Randal, 24 Dec 2026):
 2. **A UI look that draft.inator and its host apps agree on**, contamination first. Meanwhile, hosts adopt
    draft.inator's more modern standards (see "Who adapts to whom" in [AGENTS.md](../AGENTS.md)).
 
-Design rule (Randal, 24 Dec 2026): every tool dialog that summarises offers **Copy report** (plain text plus a simple
-table), via `src/editor/report.js`. Count has it; Check anonymity, Compare versions, Who wrote what, Proofread's
+Design rule (Randal, 24 Dec 2026): every tool dialog that summarizes offers **Copy report** (plain text plus a simple
+table), via `src/editor/report.js`. Count and Access summary have it; Check anonymity, Compare versions, Who wrote what, Proofread's
 results, and the To check lists are next.
 
 ## 0.1: Cite (released, v0.1.0)
@@ -133,7 +168,7 @@ results, and the To check lists are next.
 - [x] Cite block: pick works, page, prefix, form, topics; note from citation.inator; round-trip safe (163 markers).
 - [x] Data contract: `DRAFT_WORKS`, `DRAFT_TOPICS`.
 - [x] Tests on Node alone: round-trip, second pass stable, quoting kept, option order kept, unknown options kept.
-- [x] Licence: MIT, as citation.inator (Randal, 21 Nov 2026).
+- [x] License: MIT, as citation.inator (Randal, 21 Nov 2026).
 - [x] A changelog.
 - [x] First tag `v0.1.0`.
 - [ ] korazonresearch.org loads the block from the release instead of its own copy.
@@ -160,9 +195,9 @@ results, and the To check lists are next.
 
 ## 0.3: Figure (released, v0.3.0, with the first of 0.4's editor)
 
-- [x] Figure block (upload or choose; alt text, caption, credit, licence, source; alignment; width; wrap), round-trip
+- [x] Figure block (upload or choose; alt text, caption, credit, license, source; alignment; width; wrap), round-trip
       tested and checked in Sveltia 0.262.4.
-- [x] Provenance in the tag (credit, licence, source), since a block can't write a second file.
+- [x] Provenance in the tag (credit, license, source), since a block can't write a second file.
 - [x] Renderer: `renderArticle()` places figures as their tags say. Moved on: `draft-inator figures` and sized copies
       (below, in 0.4).
 - [x] Sveltia, not the TipTap fallback (Randal, 21 Nov 2026; `docs/decisions/0.3-figure-in-sveltia.md`).
@@ -176,7 +211,7 @@ can grow into the editor real sites use (PRD principle 3).
 - [x] Cite and Figure open their real forms; images upload or come from the site; the draft stays in the browser.
 - [x] The preview lays out figures (alignment, width, wrap): the first figure renderer (`renderArticle`).
 - [x] A View menu for layouts, the toolbar, and plain.
-- [x] Inside a site's own page: a marked, rounded box in the site's colours (`demo/site/`; `docs/editor.md`).
+- [x] Inside a site's own page: a marked, rounded box in the site's colors (`demo/site/`; `docs/editor.md`).
 - [x] In korazonresearch.org: Edit this page, saving as a pull request (KR #23, merged 22 Nov 2026, on 0.3.0's
       editor; KR moves to 0.4.0 next, which offers a kept draft instead of loading it silently).
 - [x] Real citations and endnotes in the preview, from citation.inator's browser compiler (#14).
@@ -213,15 +248,20 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
 - **Insert:** Citation, Figure, Equation, Cross-reference, Table, Footnote, Horizontal rule, Break ▸ (page, column, section); later Blocks.
 - **Format:** headings, bold, italic, strikethrough, superscript, subscript, code and code block, quote, lists, checklist.
 - Later, not now (Randal, 24 Dec): let a writer choose which buttons the rows show (everything is in the menus, so
-  the rows can be customised).
+  the rows can be customized).
 - **Edit** (done, Randal, 24 Dec 2026, PR #106): Undo, Redo, Cut, Copy, Paste (where the browser allows), Select
   all, Find… (⌘F: find and replace, match case, whole word, regular expressions, in this text or all versions; markers
   never broken), and Find in versions…, as the host's `edit` option allows.
 - **Document settings with tabs down the left** (Randal, 24 Dec): done in 0.6.0 (#131): seven tabs, from General to
   Page.
-- **Import straight from Google Docs** (Randal, 24 Dec; not now): open a Google Doc directly, without downloading it as
-  `.docx` first. It would need Google sign-in and the Drive/Docs API (a host's or the writer's own), so it's likely a
-  host feature (cms.inator, docs.inator) feeding the same Word import path.
+- **Google Docs import** (Randal, 24 Dec; in progress since 26 Dec 2026, for his "Bug Wars" writing): Google's Word
+  export read with its quirks (title and subtitle, Google's lists, footnotes, merged cells, images' alt text, page and
+  section breaks, horizontal lines, comments, suggestions, bordered paragraphs and one-cell tables as box proposals),
+  paste from Google Docs as Markdown, and a host seam (`import.sources`) for opening a Doc straight from Drive with the
+  host's own sign-in ([Importing from Google Docs](import-google-docs.md)); comments as real threads, box proposals
+  asked once per look, `++underline++`, the table of contents left out, links to headings, and pictures at their size
+  in the file (from Randal's try with a real export). Still to come: cropping pictures (crops are listed for now),
+  and a host (cms.inator, docs.inator) building the Picker source.
 - **Better PDF and print, from docs.inator** (Randal, 24 Dec): Export ▸ PDF prints today, and that and Export ▸ HTML
   stay on by default ("really, really useful"). docs.inator will do proper PDFs (page setup, running heads, end
   figures); plan for it to plug in through `file.export`, a host function per format (such as `export: { pdf: fn }`),
@@ -229,7 +269,7 @@ buttons; Arrangement is a submenu; Grammarly only when installed.)
   - [x] **Paper-quality printing and PDF** (the first step, for docs.inator and contamination's writing desk): File →
         Print… and ⌘P print the document set as a paper from a frame of its own (serif type, `@page` size and margins,
         page numbers, a running head, figures and tables kept whole with their captions, equation numbers flush right,
-        footnotes as notes, hanging references, breaks honoured, nothing live-only, never dark), and `printDocument`
+        footnotes as notes, hanging references, breaks honored, nothing live-only, never dark), and `printDocument`
         makes the same document without the editor, for a PDF from headless Chrome (`src/editor/print.js`;
         [Printing and PDF](editor.md#printing-and-pdf)). Next: page setup in the document settings, end figures, and
         `export: { pdf: fn }` for docs.inator's own typesetter.
@@ -280,6 +320,9 @@ that changes paper or margins, notes at the foot of their page, and line numbers
 
 ## On the list (Randal, 24 Dec 2026; not started)
 
+- **One tag language** for cite, draft, cms, docs, and the hosts: tag word first, `{tag …}` … `{tag otherwise}` …
+  `{tag end}` blocks with `case:`, `{access …}` for audiences, and tags draft recognizes but others enforce. The
+  spec, with an audit of every tag in use and Randal's decisions (27 Dec 2026), is [tag-language.md](tag-language.md).
 - **A launcher for people who'd rather not use the command line.** Christopher needs the local setup (`bin/serve`
   and its relatives, for KR web above all) but isn't at home in Terminal; Randal would use it too ("Set up #93").
   The idea: a very small Mac app (a menu-bar item) that Claude can drive by sending it a request, such as "serve
@@ -326,7 +369,7 @@ draft.inator is the editor for **one text**. Managing a site's content (entries 
 and edit what, the entry list, history, media, access checks) becomes **cms.inator**, which uses draft.inator for every
 rich-text field. See [cms.inator's PRD](cms-inator-prd.md).
 
-- From 22 Dec 2026, no new CMS behaviour goes into draft.inator.
+- From 22 Dec 2026, no new CMS behavior goes into draft.inator.
 - Milestones 0.5 (except what's done), 0.6's entry list and history, 0.7, and 0.8's access checks below move to
   cms.inator. They stay listed here until cms.inator has its own roadmap.
 - What's built and moves: the Details panel, `yaml.js`, `frontmatter.js`, `picker.js`, and `github.js`.
@@ -352,7 +395,7 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       conflicts shown with yours, theirs, and the original, for a person to decide; comparing any two versions.
       Proposal and pure core (`merge.js`): [merging and comparing versions of prose](merging.md); the merge view
       shipped in 0.6.0 (#107).
-- [ ] **A decoration hook** so a host can colour spans of text (who wrote what), the way Tidy view decorates markers.
+- [ ] **A decoration hook** so a host can color spans of text (who wrote what), the way Tidy view decorates markers.
       **Who wrote what started** (24 Dec): Tools → Who wrote what (a blame over the versions, with actors and a
       merge's or suggestion's `sources`; unknown stays unknown) and Tools → Compare versions…, drawn in the preview's
       place from the source text. Still to do: the hook itself, to mark the text pane or the formatted preview.
@@ -363,9 +406,13 @@ draft.inator's share (the host's share is in [cms.inator's PRD](cms-inator-prd.m
       Randal (24 Dec): page, column, and section it is; breaks will take more modifiers. Headers and footers per
       section, and `first_page:`, came in 0.6.0 (#149).
 - [ ] **A Blocks dialog** for titles, authors and shared affiliations, and disclosures, patterned after Equation.
-- [ ] **Audience variants** (`{anonymous public:"…" | review:"…"}`), chosen before rendering: a data-contract change,
-      Randal's call.
-- [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and maths (the Grammarly
+- [x] **Access variants**, chosen before rendering: `{access …}` (Randal, 24 Dec 2026: one family, tag word first;
+      26 Dec: the app declares the conditions), inline, as a block, and in cases, for any number of app-defined
+      conditions at once; the preview control, Insert → Access…, Tools → Check anonymity…, File → Download
+      this copy, and `conceal` (data contract, "Access conditions"). Contamination's `{anonymous …}` and cms.inator's
+      `{only …}` map onto it. Later, each Randal's call: time-based values computed by the host, a frozen-copy record
+      (`onCopy`), and access-aware claim and material records.
+- [x] **A prose-only proofreading view** for tools like Grammarly that protects markers and math (the Grammarly
       switch in #66 is the first step).
 - [x] **Readable cues from DOIs** typed by hand (with cite.inator), offered as suggestions; a writer's own cue is kept
       (#122, #133; released in 0.6.0).
@@ -428,16 +475,16 @@ editor. Not started; nothing here is agreed beyond the split of work, and nothin
 
 ## Equations and cross-references (Randal, 25 Nov 2026)
 
-- [x] LaTeX maths, `$…$` and `$$…$$`, drawn by KaTeX as MathML in the preview; mistakes marked with KaTeX's message.
+- [x] LaTeX math, `$…$` and `$$…$$`, drawn by KaTeX as MathML in the preview; mistakes marked with KaTeX's message.
 - [x] Labels, never numbers: `{#eq:name}` on equations, `label:fig:name` on figures, `{ref …}` anywhere; numbered
       automatically, by kind, in order, and renumbered when things move.
-- [x] `draft-inator check` for maths that doesn't parse, missing labels, and labels used twice.
+- [x] `draft-inator check` for math that doesn't parse, missing labels, and labels used twice.
 - [ ] Rendering the same way in a site's build (`crossref.js` with KaTeX in Node), starting with korazonresearch.org.
 - [x] The Equation dialog: source and live render side by side, a palette (fractions, sums, integrals, Greek,
       matrices), the site's macros, a label field.
 - [ ] Completion for `\commands` in the text.
-- [x] Word's maths in a .docx (Word, Google Docs, LibreOffice) converted to LaTeX, with Open a file.
-- [ ] Paste maths: MathML on the clipboard (Word, Mathematica, LibreOffice) converted to LaTeX.
+- [x] Word's math in a .docx (Word, Google Docs, LibreOffice) converted to LaTeX, with Open a file.
+- [ ] Paste math: MathML on the clipboard (Word, Mathematica, LibreOffice) converted to LaTeX.
 - [ ] Footnotes and tables from a .docx; PDF through cite.inator's file reader.
 - [ ] Numbered tables (`label:tab:name`).
 
@@ -465,7 +512,7 @@ Substack as well as korazonresearch.org; Patreon is likely second.
 
 ## 0.7: The media library (images) (moving to cms.inator)
 
-- [ ] Browse and search the site's images; details with a sidecar record (alt, credit, licence, source, focal point).
+- [ ] Browse and search the site's images; details with a sidecar record (alt, credit, license, source, focal point).
 - [ ] Where each image is used; unused images; crop and rotate; upload limits; GPS data stripped.
 - [ ] `draft-inator figures`: collect each image's provenance from the tags, for hosts that keep records, and check
       for missing alt text or conflicting credits. (Moved from 0.4, Randal, 24 Nov 2026.)
@@ -500,10 +547,10 @@ Substack as well as korazonresearch.org; Patreon is likely second.
 
 ## Exploration: a scholarly writing environment ("write.inator")
 
-Not a milestone or a commitment (issue #35). The question is whether labelled figures and equations,
+Not a milestone or a commitment (issue #35). The question is whether labeled figures and equations,
 cross-references, manuscript checks, claim-to-evidence links, and a reviewer-response workflow are draft.inator
 improvements, a scholarly preset of draft.inator, or a separate product. Current recommendation: draft.inator features
-assembled as a preset, revisited after a small experiment (labelled figures, cross-references, and a check). See
+assembled as a preset, revisited after a small experiment (labeled figures, cross-references, and a check). See
 [the exploration](explore-scholarly-writing.md).
 
 ## Later, when someone needs them

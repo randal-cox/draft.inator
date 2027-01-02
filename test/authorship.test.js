@@ -7,7 +7,7 @@ import { blame, blameText, runs, legend, describe, compareSummary, readHistory, 
 import { createBrowserVersions, memoryStore, versionSender, normalizeActor, normalizeSources } from '../src/editor/versions.js';
 import { compare, merge3, resolve } from '../src/editor/merge.js';
 import { fromCompare } from '../src/editor/diff-view.js';
-import { colourMap, versionChoiceLabel, sharePct } from '../src/editor/history-panels.js';
+import { colorMap, versionChoiceLabel, sharePct } from '../src/editor/history-panels.js';
 import { buildHistory, seedHistory, edit, PEOPLE } from '../demo/editor/history.js';
 
 const SAMPLE = fs.readFileSync(new URL('../demo/editor/sample.md', import.meta.url), 'utf8');
@@ -38,7 +38,7 @@ test('blame: a replacement is the replacer’s, and says whose wording it replac
   const x = whoWrote(r, 'stands apart');
   assert.equal(x.who.id, 'ada');
   assert.deepEqual(x.replaced.map(y => y.who.id), ['mara']);
-  assert.match(describe(x), /^Ada, \d+ Dec, replaced Mara’s wording$/);
+  assert.match(describe(x), /^Ada, \d+ Dec( \d{4})?, replaced Mara’s wording$/);
   assert.equal(whoWrote(r, 'threshold').who.id, 'mara');
 });
 
@@ -101,7 +101,7 @@ test('blame: an accepted suggestion shows the model as composer and the person a
   const x = whoWrote(r, 'offers');
   assert.equal(x.who.id, 'bot');
   assert.equal(x.acceptedBy.id, 'mara');
-  assert.match(describe(x), /^Review bot \(model\), \d+ Dec, suggested; accepted by Mara/);
+  assert.match(describe(x), /^Review bot \(model\), \d+ Dec( \d{4})?, suggested; accepted by Mara/);
   assert.equal(whoWrote(r, 'face').who.id, 'mara', 'words the model kept are still Mara’s');
   const lg = legend(r);
   assert.equal(lg.people.find(p => p.key === 'actor:bot').accepted, lg.people.find(p => p.key === 'actor:bot').words);
@@ -181,7 +181,7 @@ test('fromCompare: blocks for the shared drawing, with the text filled in', () =
   assert.ok(blocks.some(x => x.type === 'ins' && x.text === 'Added.') && blocks.some(x => x.type === 'del' && x.text === 'Gone.'));
 });
 
-test('actors: normalised, kinds kept apart, unknown stays null', () => {
+test('actors: normalized, kinds kept apart, unknown stays null', () => {
   assert.equal(normalizeActor(null), null);
   assert.equal(normalizeActor({}), null);
   assert.deepEqual(normalizeActor({ id: 'a', name: 'Ada', kind: 'human', basis: 'signed-in', extra: 1 }), { id: 'a', name: 'Ada', kind: 'human', basis: 'signed-in' });
@@ -278,7 +278,7 @@ test('the demo’s history, blamed: each person’s words where the script put t
   assert.equal(who('A mask changes who may speak'), 'mara-ellison');
   const keys = legend(r).people.map(p => p.key);
   assert.deepEqual(new Set(keys), new Set(['actor:mara-ellison', 'actor:jun-park', 'actor:ada-quinn', 'actor:review-bot', 'unknown']));
-  assert.deepEqual([...colourMap(h.versions).entries()], [['actor:mara-ellison', 0], ['actor:jun-park', 1], ['actor:ada-quinn', 2], ['actor:review-bot', 3]]);
+  assert.deepEqual([...colorMap(h.versions).entries()], [['actor:mara-ellison', 0], ['actor:jun-park', 1], ['actor:ada-quinn', 2], ['actor:review-bot', 3]]);
 });
 
 test('the demo’s history goes into a store and reads back the same (ids mapped), and blames the same', async () => {

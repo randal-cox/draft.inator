@@ -1,6 +1,6 @@
 # Two columns and a long box
 
-This short note is written to show how Pages layout (View, then Layout, then Pages) fills a section in two columns. The section below starts part way down this page, in two columns, and holds a box too tall for what is left of its first column. The box should go on in the next column, beside where it starts, and only go on to the next page from the last column. Click in the text of the box, or anywhere in the section, and the page preview follows you to the column that holds it.
+This short note shows how Print fills a section in two columns. The section below starts part way down this page, and holds a box too tall for what is left of its first column. The box goes on in the next column, and only then on the next page. Click in its text, and the preview follows you there.
 
 {break section | start:continuous | columns:2}
 
@@ -24,7 +24,7 @@ The boat itself was sold to a farmer upstream, who used it as a cattle pen for t
 
 The landing posts are still there too, on both banks, with the marks the ferryman read the river by cut into the oak. The lowest is worn almost smooth by the rope; the highest is above a tall man's head, and has a date beside it that matches the long flood in the parish list.
 
-Nothing else of the ferry is left. The road that ran down to it on the east bank is a footpath now, and the inn that stood at its head, where travellers waited for the river to fall, is a private house with the old sign still over its door.
+Nothing else of the ferry is left. The road that ran down to it on the east bank is a footpath now, and the inn that stood at its head, where travelers waited for the river to fall, is a private house with the old sign still over its door.
 
 {break section}
 

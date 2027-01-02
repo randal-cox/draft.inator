@@ -103,6 +103,7 @@ export function movable(panel, handle, { key, initial, announce = () => {} }) {
     if (!panel.hidden && panel.open !== false && pos) set(pos, { save: false });
   };
   addEventListener('resize', onResize);
+  onRelease(panel, () => removeEventListener('resize', onResize));
   return {
     /** Put it at its remembered place (or its first), inside the window. Call once it is shown (it needs its size). */
     place() { return set(remembered() || initial(), { save: false }); },
@@ -209,7 +210,7 @@ const RESIZE_HINT = 'Arrow keys resize the dialog; with Shift, further. Enter pu
  * @param {string} o.key  Its place's sessionStorage key.
  * @param {HTMLElement} [o.handle]  Its title bar.
  * @param {(msg: string) => void} [o.announce]  Said after a keyboard resize.
- * @param {() => void} [o.before]  Called as a resize starts (to take it out of the browser's centring).
+ * @param {() => void} [o.before]  Called as a resize starts (to take it out of the browser's centering).
  * @param {(o: { kept: boolean }) => void} [o.after]  Called after its size changes (to keep it inside the window);
  *   `kept` when the writer resized it (so its place is remembered with its size).
  */
@@ -356,6 +357,7 @@ export function resizable(panel, { key, handle = null, announce = () => {}, befo
     if (size && !panel.hidden && panel.open !== false) fit();
   };
   addEventListener('resize', onResize);
+  onRelease(panel, () => removeEventListener('resize', onResize));
   panel.append(foot);
   mark();
   const kept = readSize(storage, key);
@@ -387,7 +389,7 @@ const HINT = 'Arrow keys move the dialog; with Shift, further.';
 /**
  * Make one dialog movable (once): its heading (the element its aria-labelledby names, else its first h2 or h3)
  * becomes the title bar, focusable, with a hint for screen readers; with no heading, a bar is put at its top, named
- * from its aria-label. The first move takes it out of the browser's centring; it keeps that place while open, and
+ * from its aria-label. The first move takes it out of the browser's centering; it keeps that place while open, and
  * opens there next time (for the session).
  * @param {HTMLDialogElement} dialog
  * @param {{ announce?: (msg: string) => void }} [o]
@@ -396,8 +398,8 @@ export function makeDialogMovable(dialog, { announce = () => {} } = {}) {
   if (!dialog || dialog.dataset.diMovable) return null;
   dialog.dataset.diMovable = 'true';
   dialog.dataset.diTransient = 'true';
-  const labelled = (dialog.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)[0];
-  let handle = labelled && dialog.querySelector('#' + CSS.escape(labelled));
+  const labeled = (dialog.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)[0];
+  let handle = labeled && dialog.querySelector('#' + CSS.escape(labeled));
   if (!handle) handle = dialog.querySelector('h2, h3');
   if (!handle) {
     handle = document.createElement('div');
@@ -419,8 +421,8 @@ export function makeDialogMovable(dialog, { announce = () => {} } = {}) {
     initial: () => { const r = dialog.getBoundingClientRect(); return { left: r.left, top: r.top }; },
     announce
   });
-  // Out of the browser's centring the first time it moves or is resized (a drag or a key): the class turns the
-  // centring off.
+  // Out of the browser's centering the first time it moves or is resized (a drag or a key): the class turns the
+  // centering off.
   const takeOver = () => {
     if (dialog.classList.contains('di-moved')) return;
     const r = dialog.getBoundingClientRect();
@@ -452,6 +454,22 @@ const made = new WeakMap();
  * @param {HTMLElement} root  The editor.
  * @param {{ announce?: (msg: string) => void }} [o]
  */
+// What movable and resizable left on the window for a panel (a resize listener each), so a host taking the editor
+// down (editor.destroy()) can take it away: releaseFloating(root) for every panel inside root, root included.
+const releasers = new WeakMap();
+function onRelease(panel, fn) {
+  if (!releasers.has(panel)) releasers.set(panel, []);
+  releasers.get(panel).push(fn);
+}
+export function releaseFloating(root) {
+  for (const n of [root, ...root.querySelectorAll('*')]) {
+    const fns = releasers.get(n);
+    if (!fns) continue;
+    releasers.delete(n);
+    for (const fn of fns) fn();
+  }
+}
+
 export function watchDialogs(root, { announce = () => {} } = {}) {
   const seen = d => {
     if (!(d instanceof HTMLElement) || d.localName !== 'dialog' || !d.open) return;

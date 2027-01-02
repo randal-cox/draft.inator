@@ -48,7 +48,7 @@ teh html
 const edited = (block, fn) => { const s = shownAs(block); return { ...s, gaps: s.gaps.map((g, k) => fn(g, k)) }; };
 const allEdits = (text, fn) => proseBlocks(text).flatMap(b => blockEdits(b, edited(b, fn)).edits);
 
-test('only prose is shown: code, tables, figures, displayed maths, HTML blocks, rules, and front matter are left out', () => {
+test('only prose is shown: code, tables, figures, displayed math, HTML blocks, rules, and front matter are left out', () => {
   const shown = proseBlocks(ARTICLE).map(b => b.prose.map(p => p.text).join('·')).join('\n');
   for (const gone of ['teh code', 'teh | cell', 'red-mask', '\\frac', 'teh html', 'title: A test', '---']) assert.ok(!shown.includes(gone), gone);
   const kinds = proseBlocks(ARTICLE).map(b => b.kind + (b.quote ? '>' : ''));
@@ -58,11 +58,11 @@ test('only prose is shown: code, tables, figures, displayed maths, HTML blocks, 
 test('structure is kept, as words Grammarly can read or as marks it can\'t', () => {
   const [h, p, , item2, quote, note] = proseBlocks(ARTICLE);
   assert.deepEqual(h.prose.map(x => x.text), ['Masks in ', 'ritual', ''], 'the {#masks} attribute and the # are outside the block');
-  assert.deepEqual(p.kept.map(k => k.show), ['(citation)', '', '', '(maths)', '']);
+  assert.deepEqual(p.kept.map(k => k.show), ['(citation)', '', '', '(math)', '']);
   assert.deepEqual(p.kept.map(k => k.what), ['citation', 'link', 'link', 'math', 'footnote']);
   assert.equal(p.prose.map(x => x.text).join('|'), 'A mask changes who may speak |. It\'s used in a threshold, see |the site| and | samples|.',
     'the line break shows as a space; the link\'s words stay prose');
-  assert.deepEqual(item2.kept.map(k => k.show), ['inline code', '(maths)']);
+  assert.deepEqual(item2.kept.map(k => k.show), ['inline code', '(math)']);
   assert.ok(item2.prose.at(-1).text === ' over two lines.', 'an item\'s next line joins it');
   assert.deepEqual(quote.kept.map(k => k.what), ['ref']);
   assert.deepEqual(note.kept.map(k => k.what), ['html', 'html', 'emphasis', 'emphasis']);
@@ -162,4 +162,43 @@ test('fuzz: random edits to prose never touch a kept piece, and each lands where
       assert.ok(edits.every(e => blocks.some(b => e.start >= b.start && e.end <= b.end)), `${name}: an edit outside the prose`);
     }
   }
+});
+
+test('access passages: the wording of one copy is prose in its sentence; markers and other wordings are kept (#195)', async () => {
+  const { resolveAccess } = await import('../src/editor/access.js');
+  const { accessForProofread } = await import('../src/editor/proofread.js');
+  const HOST = { conditions: [{ id: 'audience', default: 'public', values: [{ id: 'public' }, { id: 'reviewer' }, { id: 'author' }] }] };
+  const text = 'The {access audience:reviewer:"recent study" | otherwise:"our \\"recent\\" study"} found an effect.\n\n'
+    + '{access audience:reviewer}\n{access otherwise}\nA. Author and B. Author\n\nExample Universty\n{access end}\n';
+  const view = ctx => proseBlocks(text, { access: accessForProofread(resolveAccess(text, ctx, HOST)) });
+  // The author's copy: the otherwise wording and both byline paragraphs, each its own block.
+  const pub = view({ audience: 'author' });
+  assert.deepEqual(pub.map(b => b.prose.map(p => p.text).join('')), ['The our recent study found an effect.', 'A. Author and B. Author', 'Example Universty']);
+  // The reviewer's copy: the reviewer wording; the byline is absent.
+  const rev = view({ audience: 'reviewer' });
+  assert.deepEqual(rev.map(b => b.prose.map(p => p.text).join('')), ['The recent study found an effect.']);
+  // A change in the wording is written in place, quoted; the markers and the other wording keep their bytes; one step.
+  const edit = (blocks, fn) => blocks.flatMap(b => blockEdits(b, { ...shownAs(b), gaps: shownAs(b).gaps.map(fn) }).edits);
+  const r1 = applyEdits(text, edit(rev, g => g.replace('recent study', 'recent "large" study')));
+  assert.equal(r1, text.replace('reviewer:"recent study"', 'reviewer:"recent \\"large\\" study"'));
+  assert.equal(resolveAccess(r1, { audience: 'reviewer' }, HOST).text.split('\n')[0], 'The recent "large" study found an effect.');
+  const r2 = applyEdits(text, edit(pub, g => g.replace('Universty', 'University')));
+  assert.equal(r2, text.replace('Universty', 'University'));
+  assert.ok(oneReplacement(text, edit(pub, g => g.replace('Universty', 'University').replace('effect', 'affect'))));
+  // Nothing changed writes nothing; without the access option the passage is one kept piece, as before.
+  assert.deepEqual(edit(rev, g => g), []);
+  assert.equal(proseBlocks(text)[0].prose.map(p => p.text).join('|'), 'The | found an effect.');
+});
+
+test('access passages in the natural form: the wording is prose; a quote mark is written as typed, a brace escaped (Randal, 30 Dec 2026)', async () => {
+  const { resolveAccess } = await import('../src/editor/access.js');
+  const { accessForProofread } = await import('../src/editor/proofread.js');
+  const HOST = { conditions: [{ id: 'audience', default: 'public', values: [{ id: 'public' }, { id: 'reviewer' }] }] };
+  const text = 'The {access audience:reviewer}recent study{access otherwise}our study{access end} found an effect.\n';
+  const rev = proseBlocks(text, { access: accessForProofread(resolveAccess(text, { audience: 'reviewer' }, HOST)) });
+  assert.deepEqual(rev.map(b => b.prose.map(p => p.text).join('')), ['The recent study found an effect.']);
+  const edit = (blocks, fn) => blocks.flatMap(b => blockEdits(b, { ...shownAs(b), gaps: shownAs(b).gaps.map(fn) }).edits);
+  const r = applyEdits(text, edit(rev, g => g.replace('recent study', 'recent "large" {x} study')));
+  assert.equal(r, text.replace('recent study', 'recent "large" \\{x\\} study'));
+  assert.deepEqual(resolveAccess(r, { audience: 'reviewer' }, HOST).problems, []);
 });

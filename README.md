@@ -1,17 +1,43 @@
-# draft.inator
+<a href="https://randal-cox.github.io/draft.inator/"><img src="site/shots/banner.jpg" width="100%" alt="Draft.inator: a fountain pen's nib between curly braces. Write the article. See the page. Beside it, the editor, with an article as text on the left and the finished page on the right."></a>
 
-An article editor for the web, built for scholarly writing: Markdown with citations, figures (images, or live figures
-drawn by the host), equations, cross-references, tables, footnotes, boxes, and breaks; a live preview, flowing or as
-printed pages with headers and footers; comments with replies, never published; versions you can compare, restore,
-and trace by who wrote what; prose-aware merging; Word import, Export, and Print. It runs in the browser as plain files (no build step, no dependencies, a
-strict Content Security Policy is fine), embeds in any web app, and also adds Cite and Figure blocks to
-[Sveltia CMS](https://github.com/sveltia/sveltia-cms). Citations come from
-[cite.inator](https://github.com/randal-cox/cite.inator).
+<h1 align="center">draft.inator</h1>
+
+<p align="center">
+  <a href="https://randal-cox.github.io/draft.inator/"><img src="site/shots/button-site.svg" height="56" alt="See the website"></a>
+  <a href="https://randal-cox.github.io/draft.inator/demo/example.html?show=article"><img src="site/shots/button-try.svg" height="56" alt="Try the editor"></a>
+</p>
+
+<p align="center"><a href="https://randal-cox.github.io/draft.inator/demo/">Gallery</a> · <a href="https://randal-cox.github.io/draft.inator/docs/writers.html">Writer’s guide</a> · <a href="https://randal-cox.github.io/draft.inator/docs/integration.html">Embed it in your app</a> · <a href="https://randal-cox.github.io/draft.inator/site/cite.html">How to cite</a></p>
+
+Draft.inator is an editor for articles with citations, figures, and footnotes. You write on one side, and the finished
+page appears on the other, ready for the web or for paper.
+
+## Why use it
+
+Scholarly writing usually passes through three programs: one to write in, one to manage the citations, and one to
+publish. Something breaks at every step. Here it is one text, from first draft to published page.
+
+- **Citations take care of themselves.** Pick a work once. Its citation and its endnote are written for you, and change
+  together when you change the style.
+- **Numbers keep up.** Move a figure, a table, or an equation, and every "see Figure 2" follows.
+- **One text, several copies.** Reviewers read it without your name. The editor sees a note no one else does. The public
+  reads the rest.
+- **The web page and the printed page.** Flowing on a screen, or numbered pages with headers, footers, and columns.
+- **Nothing gets lost.** Keep versions, compare them, see who wrote which words, and bring two people's changes together.
+- **Your words stay yours.** Underneath is Markdown, plain text that opens in any program.
+
+**It may not be for you yet** if two people need to type in one article at the same moment, as in Google Docs:
+draft.inator brings their changes together afterward. It is also young, and still changing with each release.
+
+For developers: it is plain files, with no build step and nothing to install. It works under a strict Content Security
+Policy, embeds in any web app, and adds Cite and Figure blocks to
+[Sveltia CMS](https://github.com/sveltia/sveltia-cms).
 
 > "Behold, my draft.inator! Now the entire Tri-State Area will have to address my reviewer comments!" (Theandra)
 
-**Status: 0.6.0, "Writing Together"** (26 Dec 2026); see [the changelog](CHANGELOG.md).
-MIT licence.
+**Status: 0.7.0, "Who sees what"** (1 Jan 2027); see [the changelog](CHANGELOG.md).
+MIT license: [what you can do with it](https://randal-cox.github.io/draft.inator/site/license.html), in a commercial
+product too, and [what it is built with](https://randal-cox.github.io/draft.inator/site/built-with.html).
 
 ## Start here
 
@@ -25,14 +51,13 @@ MIT licence.
 
 ## Try it
 
-- **[Live demos](https://randal-cox.github.io/draft.inator/demo/)**: the editor filling a window, the editor inside a
-  made-up site's page, the blocks in real Sveltia CMS, and the build tools. Nothing is sent anywhere.
-- **On your computer:** `npm run demo` (Node 22) opens the same demos at `http://localhost:4321/demo/`, and the
+- **[The website](https://randal-cox.github.io/draft.inator/)**: [a gallery](https://randal-cox.github.io/draft.inator/demo/)
+  of examples in the real editor, and [a page of your own](https://randal-cox.github.io/draft.inator/try/) to change and
+  run. Nothing is sent anywhere.
+- **On your computer:** `npm run demo` (Node 22) opens the same site at `http://localhost:4321/demo/`, and the
   embedding example at `/examples/embed/`. To try a pull request before it's merged, see
   [try a pull request](docs/try-a-pull-request.md).
 - **Tests:** `npm test` (Node 22 alone, nothing to install).
-
-![The editor in the demo: the menus and two rows of buttons, the text in Tidy view with citations as chips and a figure and a table as cards on the left, and the formatted preview on the right](docs/images/editor.png)
 
 ## What's here
 
@@ -45,11 +70,6 @@ MIT licence.
 | `demo/`, `examples/` | The live demos, the embedding example, and a small sample site the tests and docs use |
 | `docs/` | [Every document](docs/README.md) |
 | `test/` | `npm test`, and browser checks under `test/browser/` |
-
-## Coming
-
-Open pull requests, not yet on `main`: easier embedding with `destroy()` (#129); audience passages and anonymous
-reviewer copies (#134); and Google Docs import (#162).
 
 ## Related
 

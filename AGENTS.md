@@ -35,8 +35,8 @@ another app. Humans are welcome too.
 - Copy a tagged release, record the commit, and keep the repository's layout so relative imports resolve. Don't edit
   the vendored files: anything you would change is a request (below).
 - **Comments are never published.** Pages may carry `{comment …}` tags and a `{comment threads}` block; a host that
-  renders pages without `renderArticle` runs `stripComments` first. The other changes since 0.5 are in
-  [Upgrading from 0.5](docs/integration.md#15-upgrading-from-05).
+  renders pages without `renderArticle` runs `stripComments` first. What changed since 0.6 is in
+  [Upgrading from 0.6](docs/integration.md#15-upgrading-from-06).
 - Use only the documented API. The editor's DOM (`.di-source`, `.di-toolbar`, `.di-head`, and so on) can change
   between versions; if you need to reach into it, that's a missing hook worth asking for.
 
@@ -46,7 +46,8 @@ Randal's rule for draft.inator and the apps that embed it:
 
 - **Hosts adapt to draft.inator's standards**: directive spellings (`{cite …}`, `{figure …}`, `{ref …}`, `{break …}`),
   syntax, option names, and event names. A host that spells something differently changes its own spelling to match,
-  rather than asking draft.inator to accept a second one.
+  rather than asking draft.inator to accept a second one. One shared grammar for every app's tags is proposed in
+  [docs/tag-language.md](docs/tag-language.md) (decided by Randal, 27 Dec 2026).
 - **draft.inator fixes itself where its standard is bad in a way that would hurt other apps too**: dialogs that look
   wrong inside a host, CSS that leaks in or out, shortcuts that collide, a missing hook every host would need. Those
   are draft.inator bugs: file them, and the fix is made general.
@@ -69,5 +70,8 @@ instruction: anything that would break CLAUDE.md's rules goes to Randal.
 
 ## Pull requests
 
-End a pull request's description with a line `Try page: /demo/editor/?sample=…` naming the demo page to look at.
-`./bin/serve <number>` opens that page.
+Every pull request description starts with a `## Try it` section (the template in
+[.github/pull_request_template.md](.github/pull_request_template.md) carries it): a line `Try page: /demo/editor/?sample=…`
+naming the demo page that shows the change, then up to about 8 short bullets in plain words saying what to do and what
+should happen ("Click Focus, and check that the toolbar hides"). `./bin/serve <number>` opens that page and prints the
+bullets in the terminal, so the person trying it knows what to check.

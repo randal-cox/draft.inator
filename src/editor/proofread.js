@@ -1,10 +1,10 @@
 // draft.inator: Proofread view. The article as prose only, so Grammarly (or the browser's spelling check) can read it
-// without taking citation markers, maths, references, links, and code for mistakes, and without touching them.
+// without taking citation markers, math, references, links, and code for mistakes, and without touching them.
 //
 // The article is cut into blocks: paragraphs, headings, list items, quotes, and footnotes. Code, tables, figures,
-// displayed maths on lines of their own, HTML blocks, rules, and front matter are left out. Inside a block, every piece
-// of structure (a marker, maths, a reference, a footnote reference, inline code, a link's address, emphasis marks, an
-// HTML tag) is "kept": shown as a short word it can't change ("(Bell 1992)", "(maths)") or, for marks, as nothing
+// displayed math on lines of their own, HTML blocks, rules, and front matter are left out. Inside a block, every piece
+// of structure (a marker, math, a reference, a footnote reference, inline code, a link's address, emphasis marks, an
+// HTML tag) is "kept": shown as a short word it can't change ("(Bell 1992)", "(math)") or, for marks, as nothing
 // Grammarly reads. Everything else is prose, shown exactly as written (a line break inside a paragraph shows as a
 // space).
 //
@@ -47,8 +47,13 @@ const isTagLine = line => { const t = line.trim(); return t[0] === '{' && tagEnd
 /**
  * The blocks of prose in an article, each with its pieces: prose (shown as written) and kept (shown as a word).
  * @param {string} text  The article's Markdown (front matter, if any, is left out).
- * @param {{ chips?: Array<{ from: number, to: number, kind?: string, text?: string }> }} [options]
+ * @param {{ chips?: Array<{ from: number, to: number, kind?: string, text?: string }>,
+ *   access?: { hide?: Array<[number, number]>, inline?: Array<{ start: number, end: number, value: [number, number]|null }> } }} [options]
  *   chips: what the editor's Tidy view shows for each marker ("(Bell 1992)", "Eq. 2"), used as the kept words.
+ *   access: one reader's copy (#195). `hide`: stretches that copy leaves out (the parts of a block it doesn't read),
+ *   left out of the view. `inline`: each inline passage, with the wording that copy reads ([start, end) of the value
+ *   inside its quotes) or null: that wording is prose, edited in its sentence; the rest of the passage (its markers
+ *   and the other wordings) is kept exactly. What is typed there is written quoted (`"`, `\`, and braces escaped).
  * @returns {Array<Block>}
  *
  * A Block is { kind: 'paragraph'|'heading'|'item'|'note', level, quote, start, end, prose, kept }, where prose has one
@@ -56,10 +61,12 @@ const isTagLine = line => { const t = line.trim(); return t[0] === '{' && tagEnd
  * { from, to, text, map } (map[i] is the source position of shown character i; map[text.length] === to). A kept piece
  * is { from, to, source, show, mark, what }: show is the word it reads as ('' for a mark, which Grammarly doesn't read).
  */
-export function proseBlocks(text, { chips = [] } = {}) {
+export function proseBlocks(text, { chips = [], access = null } = {}) {
+  const hide = access?.hide || [];
+  const hidden = (a, z) => hide.some(([x, y]) => a < y && z > x);
   const offset = splitFrontMatter(text).frontMatter.length;
   const inCode = codeFinder(text);
-  const maths = findMath(text, inCode);
+  const math = findMath(text, inCode);
   const lines = [];
   for (let at = offset; at <= text.length;) {
     let end = text.indexOf('\n', at); if (end < 0) end = text.length;
@@ -73,6 +80,7 @@ export function proseBlocks(text, { chips = [] } = {}) {
   const fenced = fenceMarks(lines.map(l => l.text));
   for (const [i, line] of lines.entries()) {
     if (line.start < skipTo) continue;
+    if (hide.length && hidden(line.start, Math.max(line.end, line.start + 1))) { close(); continue; }
     const L = line.text;
     if (fenced[i] === 'open') { close(); continue; }
     if (fenced[i]) continue;
@@ -82,7 +90,7 @@ export function proseBlocks(text, { chips = [] } = {}) {
     if (!rest.trim()) { close(); continue; }   // a quote's blank line
     if (q && cur && !cur.quote) close();   // a quote starts a new block
     const lead = rest.length - rest.trimStart().length, first = line.start + qlen + lead;
-    const display = rest.trimStart().startsWith('$$') && maths.find(m => m.display && m.start === first);
+    const display = rest.trimStart().startsWith('$$') && math.find(m => m.display && m.start === first);
     if (display) { close(); const after = text.indexOf('\n', display.end); skipTo = after < 0 ? text.length + 1 : after + 1; continue; }
     if (TABLE.test(rest) || RULE.test(rest) || SETEXT.test(rest) || isTagLine(rest)) { close(); continue; }
     if (HTML_BLOCK.test(rest)) { close(); html = true; continue; }
@@ -111,14 +119,14 @@ export function proseBlocks(text, { chips = [] } = {}) {
   close();
   const out = [];
   for (const b of blocks) {
-    const built = buildBlock(text, b, chips, maths);
+    const built = buildBlock(text, b, chips, math, access?.inline || []);
     if (built && built.prose.some(p => /[\p{L}\p{N}]/u.test(p.text))) out.push(built);
   }
   return out;
 }
 
 // The kept pieces of one block, then its prose between them. Returns null if a kept piece runs outside the block.
-function buildBlock(text, b, chips, maths) {
+function buildBlock(text, b, chips, math, inline = []) {
   const { start, end } = b, s = text.slice(start, end);
   const taken = new Uint8Array(s.length), kept = [];
   const free = (a, z) => { for (let i = a; i < z; i++) if (taken[i]) return false; return a < z; };
@@ -129,14 +137,27 @@ function buildBlock(text, b, chips, maths) {
     return true;
   };
   let outside = false;
+  // An inline access passage: the wording this copy reads is prose; its markers and other wordings are marks.
+  const quoted = [], natural = [];
+  for (const a of inline) {
+    if (a.end <= start || a.start >= end) continue;
+    if (a.start < start || a.end > end) { outside = true; break; }
+    if (a.value) {
+      keep(a.start - start, a.value[0] - start, '', 'access', true);
+      keep(a.value[1] - start, a.end - start, '', 'access', true);
+      (a.natural ? natural : quoted).push(a.value);
+    } else keep(a.start - start, a.end - start, '', 'access', true);
+  }
   for (const c of chips) {
     if (c.to <= start || c.from >= end) continue;
+    if (c.kind === 'link' || c.kind === 'link-open') continue;   // a link's marks are found below, its words prose
     if (c.from < start || c.to > end) { outside = true; break; }
     const what = c.kind || 'marker';
     const show = c.text ? String(c.text) : what === 'display' ? '(equation)' : what === 'math' ? mathWord(text.slice(c.from, c.to)) : '(…)';
-    keep(c.from - start, c.to - start, show, what === 'display' ? 'math' : what);
+    // An inline access passage's syntax chips are marks: its wordings, between them, are prose (#203).
+    keep(c.from - start, c.to - start, show, what === 'display' ? 'math' : what, what === 'access-syntax');
   }
-  for (const m of maths) {
+  for (const m of math) {
     if (m.end <= start || m.start >= end) continue;
     if (m.start < start || m.end > end) { outside = true; break; }
     keep(m.start - start, m.end - start, m.kind === 'ref' ? '(reference)' : m.display ? '(equation)' : mathWord(text.slice(m.start, m.end)), m.kind === 'ref' ? 'ref' : 'math');
@@ -199,13 +220,33 @@ function buildBlock(text, b, chips, maths) {
     prose.push({ from: at, to: k.from, text: shown, map });
     at = k.to;
   }
-  return { kind: b.kind, level: b.level, quote: b.quote, start, end, prose, kept };
+  return { kind: b.kind, level: b.level, quote: b.quote, start, end, prose, kept, quoted, natural };
 }
 
-// Inline maths reads as itself when it's a short plain name ($n$), else as "(maths)".
+/**
+ * One reader's copy, as proseBlocks' `access` option, from resolveAccess's result (src/editor/access.js) for that
+ * reader: the wording each inline passage reads, and the stretches the copy leaves out (block parts it doesn't read,
+ * passages with a problem, and what a problem outside any passage leaves out). Pure.
+ */
+export function accessForProofread(resolved) {
+  const hide = [], inline = [];
+  for (const { item, choice } of resolved?.matches || []) {
+    if (item.kind === 'inline') {
+      const o = choice?.option;
+      inline.push({ start: item.start, end: item.end, value: o ? [o.valueStart, o.valueEnd] : null, natural: !!item.natural });
+      continue;
+    }
+    const parts = [...item.cases.map(c => c.part), item.otherwise?.part].filter(Boolean);
+    for (const p of parts) if (p !== choice?.part && p.end > p.start) hide.push([p.start, p.end]);
+  }
+  for (const p of resolved?.problems || []) if (p.omit) hide.push([p.omit.start, p.omit.end]);
+  return { hide, inline };
+}
+
+// Inline math reads as itself when it's a short plain name ($n$), else as "(math)".
 function mathWord(src) {
   const tex = src.replace(/^\$+|\$+$/g, '').trim();
-  return /^[A-Za-z0-9]{1,3}$/.test(tex) ? tex : '(maths)';
+  return /^[A-Za-z0-9]{1,3}$/.test(tex) ? tex : '(math)';
 }
 
 const norm = s => s.replace(/\u00a0/g, ' ');
@@ -246,16 +287,23 @@ function diff(a, b) {
  */
 export function blockEdits(block, got) {
   const K = block.kept.length;
-  if (got.kept.length !== K || got.gaps.length !== K + 1) return { damaged: got.kept.length < K ? 'A grey word was removed.' : 'A grey word was copied or added.' };
+  if (got.kept.length !== K || got.gaps.length !== K + 1) return { damaged: got.kept.length < K ? 'A gray word was removed.' : 'A gray word was copied or added.' };
   for (let k = 0; k < K; k++) {
-    if (got.kept[k].i !== k) return { damaged: 'The grey words are out of order.' };
-    if (got.kept[k].text !== block.kept[k].show) return { damaged: 'A grey word was changed.' };
+    if (got.kept[k].i !== k) return { damaged: 'The gray words are out of order.' };
+    if (got.kept[k].text !== block.kept[k].show) return { damaged: 'A gray word was changed.' };
   }
   const edits = [];
   block.prose.forEach((p, k) => {
     const now = norm(got.gaps[k].replace(/[\u200b\ufeff]/g, ''));
     if (now === norm(p.text)) return;
-    for (const h of diff(p.text, now)) edits.push({ start: p.map[h.a0], end: p.map[h.a1], text: now.slice(h.b0, h.b1) });
+    for (const h of diff(p.text, now)) {
+      const e = { start: p.map[h.a0], end: p.map[h.a1], text: now.slice(h.b0, h.b1) };
+      // Typed inside an access passage's quoted wording: written so it reads back as typed.
+      if ((block.quoted || []).some(([a, z]) => e.start >= a && e.end <= z)) e.text = e.text.replace(/[\\"{}]/g, '\\$&');
+      // In a natural passage's wording (between markers), only a brace: it could start a marker.
+      else if ((block.natural || []).some(([a, z]) => e.start >= a && e.end <= z)) e.text = e.text.replace(/[{}]/g, '\\$&');
+      edits.push(e);
+    }
   });
   return { edits };
 }
@@ -292,7 +340,7 @@ const KIND_NAMES = { heading: 'Heading', item: 'List item', note: 'Footnote', pa
  */
 export function openProofread(o) {
   const { root, el } = o, text = o.text;
-  const blocks = proseBlocks(text, { chips: o.chips || [] });
+  const blocks = proseBlocks(text, { chips: o.chips || [], access: o.access || null });
   const done = el('button', { type: 'button', class: 'di-primary', text: 'Done (Esc)' });
   const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Discard changes' });
   const summary = el('p', { class: 'di-pf-summary', role: 'status' });
@@ -301,7 +349,8 @@ export function openProofread(o) {
     el('div', { class: 'di-pf-head' }, [
       el('div', { class: 'di-pf-intro' }, [
         el('h2', { id: 'di-pf-title', text: 'Proofread: just the prose' }),
-        el('p', { class: 'di-pf-help', text: 'Paragraphs, headings, and list items, for Grammarly or the browser\'s spelling check. Grey words stand for citations, maths, references, and code: they can\'t be changed. Nothing is sent anywhere; Done writes your changes into the article, as one step Undo can take back.' })
+        el('p', { class: 'di-pf-help', text: 'Paragraphs, headings, and list items, for Grammarly or the browser\'s spelling check. Gray words stand for citations, math, references, and code: they can\'t be changed. Nothing is sent anywhere; Done writes your changes into the article, as one step Undo can take back.' }),
+        o.copyLabel ? el('p', { class: 'di-pf-help di-pf-copy', text: `Access passages read as in the copy for ${o.copyLabel} (the preview control over the preview): its wording is here to change; other copies’ wording is kept as it is. Choose another copy there to proofread its wording.` }) : null
       ]),
       el('div', { class: 'di-pf-actions' }, [cancel, done])
     ]),
@@ -322,7 +371,7 @@ export function openProofread(o) {
     edit.addEventListener('keydown', e => {
       if (e.key === 'Enter') { e.preventDefault(); const next = boxes[n + 1]; if (next) next.edit.focus(); }
     });
-    // Pasting brings plain words only, on one line; dropping (which could move a grey word) is off.
+    // Pasting brings plain words only, on one line; dropping (which could move a gray word) is off.
     edit.addEventListener('paste', e => {
       e.preventDefault();
       const t = (e.clipboardData?.getData('text/plain') || '').replace(/\s*\n\s*/g, ' ');
@@ -375,7 +424,7 @@ export function openProofread(o) {
     const results = boxes.map(check), damaged = boxes.filter(b => b.damaged);
     if (damaged.length && !warned) {
       warned = true;
-      summary.textContent = `${damaged.length} ${damaged.length === 1 ? 'paragraph needs' : 'paragraphs need'} a look: a grey word was disturbed. Restore ${damaged.length === 1 ? 'it' : 'them'}, or press Done again to leave ${damaged.length === 1 ? 'it' : 'them'} as ${damaged.length === 1 ? 'it was' : 'they were'} and write the rest.`;
+      summary.textContent = `${damaged.length} ${damaged.length === 1 ? 'paragraph needs' : 'paragraphs need'} a look: a gray word was disturbed. Restore ${damaged.length === 1 ? 'it' : 'them'}, or press Done again to leave ${damaged.length === 1 ? 'it' : 'them'} as ${damaged.length === 1 ? 'it was' : 'they were'} and write the rest.`;
       o.announce(summary.textContent);
       damaged[0].edit.focus();
       return;

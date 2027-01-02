@@ -22,7 +22,7 @@ const ID = /^[a-z][a-z0-9-]{0,39}$/;
 export const RESERVED_TOOLS = ['count', 'word-count', 'compare-versions', 'who-wrote-what', 'check-cues'];
 
 /**
- * Which Tools items exist, from the editor's options. An item turned off is absent, never greyed; with no items, the
+ * Which Tools items exist, from the editor's options. An item turned off is absent, never grayed; with no items, the
  * menu itself is absent.
  * @param {object} o  mountEditor's options.
  * Compare versions… and Who wrote what are on by default, but the editor shows them only when versions are on. Check

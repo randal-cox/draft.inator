@@ -7,12 +7,13 @@
 //
 // Every match is shown in the text (find-highlight.js: behind the plain text box, CodeMirror marks in Tidy view) and in
 // the preview where the browser can; the current one more strongly, scrolled into view. A match inside a citation or
-// figure marker, maths, a cross-reference, a break, or a wrapped table's marker lines is found (in Tidy view, the chip
+// figure marker, math, a cross-reference, a break, or a wrapped table's marker lines is found (in Tidy view, the chip
 // is marked) but never replaced. In "All versions" the same query and options search every version, and the Versions
 // panel lists what it found. The pure parts are in edit-menu.js. Plain browser JavaScript; no inline handlers.
 import { compileFind, searchText, placeMatches, nextMatch, replaceMatches, replaceSummary, findStatus, matchLines, RANGE_NAMES } from './edit-menu.js';
 import { movable, resizable } from './floating.js';
 import { textareaHighlighter, previewHighlighter } from './find-highlight.js';
+import { sourceOffset } from './access.js';
 
 let uid = 0;
 const PREFS = 'draft-inator:find-options';
@@ -22,16 +23,19 @@ const PREFS = 'draft-inator:find-options';
  * @param {Function} p.el  The editor's element maker.
  * @param {object} p.source  The text pane (a <textarea>, or Tidy view's stand-in for one).
  * @param {(start: number, end: number, text: string) => void} p.replace  Puts text in as one Undo step.
- * @param {(text: string) => Array<{ from, to, kind, protect? }>} p.ranges  Markers and maths (`protect`), and other
+ * @param {(text: string) => Array<{ from, to, kind, protect? }>} p.ranges  Markers and math (`protect`), and other
  *   stretches shown as chips in Tidy view (tables), in a text.
  * @param {() => boolean} [p.tidyOn]  Whether Tidy view shows chips now.
  * @param {(msg: string) => void} [p.announce]
  * @param {((query: string, compiled: object) => void) | null} [p.versions]  Searches every version (the editor opens
  *   the Versions panel); null leaves out "All versions".
+ * @param {(() => { text: string, segments: Array } | null) | null} [p.copy]  The copy the preview control shows
+ *   (resolveAccess's result), for "Search in: This copy": matches in that copy, found in the text where it holds them
+ *   as written; null leaves it out.
  * @param {HTMLElement} [p.preview]  The preview, for its highlights.
  * @param {() => DOMRect | null} [p.anchor]  The text pane's box: the window first opens at its top right.
  */
-export function createFindDialog({ el, source, replace, ranges, tidyOn = () => false, announce = () => {}, versions = null, preview = null, anchor = () => null }) {
+export function createFindDialog({ el, source, replace, ranges, tidyOn = () => false, announce = () => {}, versions = null, copy = null, preview = null, anchor = () => null }) {
   const id = 'di-find-' + ++uid;
   const T = (tag, attrs, kids) => el(tag, attrs, kids);
   const q = T('textarea', { id: id + '-q', class: 'di-fd-q', rows: '3', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': id + '-s ' + id + '-keys' });
@@ -47,6 +51,7 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
   showAll.input.checked = true; wrap.input.checked = true;
   const scopeText = T('input', { type: 'radio', name: id + '-scope', id: id + '-st', value: 'text', checked: true });
   const scopeAll = T('input', { type: 'radio', name: id + '-scope', id: id + '-sa', value: 'versions' });
+  const scopeCopy = T('input', { type: 'radio', name: id + '-scope', id: id + '-sc', value: 'copy' });
   const button = (text, cls, title) => T('button', { type: 'button', class: cls, text, ...(title && { title }) });
   const next = button('Next', 'di-primary', 'Next match (Enter, ⌘G)');
   const prev = button('Previous', 'di-quiet', 'Previous match (Shift+Enter, ⇧⌘G)');
@@ -71,10 +76,11 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
     ]),
     T('fieldset', { class: 'di-fd-row' }, [T('legend', { text: 'Matching:' }), matchCase.label, wholeWord.label, grep.label, showAll.label]),
     T('fieldset', { class: 'di-fd-row' }, [T('legend', { text: 'Search in:' }),
-      versions && T('span', { class: 'di-fd-scope', role: 'radiogroup', 'aria-label': 'Search in' }, [
-        T('label', { for: scopeText.id, class: 'di-fd-opt' }, [scopeText, document.createTextNode(' This text')]),
-        T('label', { for: scopeAll.id, class: 'di-fd-opt' }, [scopeAll, document.createTextNode(' All versions')])
-      ]),
+      (versions || copy) && T('span', { class: 'di-fd-scope', role: 'radiogroup', 'aria-label': 'Search in' }, [
+        T('label', { for: scopeText.id, class: 'di-fd-opt', title: 'The exact text, every access passage' }, [scopeText, document.createTextNode(copy ? ' This text (exact source)' : ' This text')]),
+        copy && T('label', { for: scopeCopy.id, class: 'di-fd-opt', title: 'The copy the preview control shows' }, [scopeCopy, document.createTextNode(' This copy')]),
+        versions && T('label', { for: scopeAll.id, class: 'di-fd-opt' }, [scopeAll, document.createTextNode(' All versions')])
+      ].filter(Boolean)),
       wrap.label].filter(Boolean)),
     error, status, results
   ]);
@@ -112,10 +118,22 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
     if (compiled.error) q.setAttribute('aria-invalid', 'true'); else q.removeAttribute('aria-invalid');
     return compiled;
   }
+  const inCopy = () => !!copy && scopeCopy.checked;
   function search() {
     compile();
     const text = source.value;
-    const found = searchText(text, compiled);
+    let found = searchText(text, compiled);
+    if (inCopy()) {
+      // The preview control's copy: each match found in the text where the copy holds the same words, as written.
+      const c = copy() || { text, segments: [{ from: 0, to: text.length, at: 0 }] };
+      const inC = searchText(c.text, compiled);
+      const mapped = [];
+      for (const m of inC.matches) {
+        const a = sourceOffset(c.segments, m.start), z = sourceOffset(c.segments, m.end, true);
+        if (a >= 0 && z >= a && text.slice(a, z) === c.text.slice(m.start, m.end)) mapped.push({ ...m, start: a, end: z });
+      }
+      found = { ...inC, matches: mapped };
+    }
     stopped = found.stopped;
     matches = placeMatches(found.matches, compiled.re ? ranges(text) : []);
     return matches;
@@ -212,10 +230,10 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
     const v = inVersions();
     for (const b of [prev, one, all, oneNext]) b.disabled = v;
     r.disabled = v;
-    title.textContent = v ? 'Find in all versions' : 'Find';
+    title.textContent = v ? 'Find in all versions' : inCopy() ? 'Find in this copy' : 'Find';
     again();
   }
-  for (const radio of [scopeText, scopeAll]) radio.addEventListener('change', setScope);
+  for (const radio of [scopeText, scopeAll, scopeCopy]) radio.addEventListener('change', setScope);
   next.addEventListener('click', () => go(false));
   prev.addEventListener('click', () => go(true));
   findAll.addEventListener('click', listAll);
@@ -271,13 +289,15 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
     }, 150);
   });
   // The preview is drawn again after a pause: mark it again.
+  let previewWatch = null;
   if (preview && typeof MutationObserver === 'function') {
     let pending = false;
-    new MutationObserver(() => {
+    previewWatch = new MutationObserver(() => {
       if (pending || element.hidden || !showAll.input.checked || !compiled?.re || inVersions()) return;
       pending = true;
       requestAnimationFrame(() => { pending = false; if (!element.hidden && compiled?.re) inPreview?.set(compiled.re); });
-    }).observe(preview, { childList: true, subtree: true, characterData: true });
+    });
+    previewWatch.observe(preview, { childList: true, subtree: true, characterData: true });
   }
 
   function hide() {
@@ -307,8 +327,10 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
 
   return {
     element,
+    /** Take it down (editor.destroy()): its marks, and its watch on the preview. */
+    destroy() { layer?.clear(); inPreview?.clear(); previewWatch?.disconnect(); previewWatch = null; },
     get open() { return !element.hidden; },
-    get scope() { return inVersions() ? 'versions' : 'text'; },
+    get scope() { return inVersions() ? 'versions' : inCopy() ? 'copy' : 'text'; },
     /** The window's place (for tests and the console). */
     get position() { return place.position; },
     /**
@@ -318,7 +340,7 @@ export function createFindDialog({ el, source, replace, ranges, tidyOn = () => f
     show({ scope: want = 'text' } = {}) {
       const sel = source.value.slice(source.selectionStart, source.selectionEnd);
       if (sel && sel.length <= 1000) q.value = sel;
-      if (versions) { scopeAll.checked = want === 'versions'; scopeText.checked = !scopeAll.checked; }
+      if (versions || copy) { scopeAll.checked = !!versions && want === 'versions'; scopeCopy.checked = !!copy && want === 'copy'; scopeText.checked = !scopeAll.checked && !scopeCopy.checked; }
       const opening = element.hidden;
       element.hidden = false;
       if (opening) { sized.fit(); place.place(); }

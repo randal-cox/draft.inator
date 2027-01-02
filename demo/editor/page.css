@@ -8,3 +8,26 @@ body { background: #fbfaf7; }
 .demo-pages-note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem .9rem; font: .9rem/1.45 system-ui, sans-serif; }
 .demo-pages-note p { margin: 0; flex: 1 1 20rem; }
 .di-host-header:has(> .demo-pages-note[hidden]) { display: none; }
+/* ?host=items: the host's own controls above the toolbar (host-items.mjs). */
+.demo-host-items { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem .9rem; font: .9rem/1.45 system-ui, sans-serif; }
+.demo-host-items p { margin: 0; flex: 1 1 20rem; }
+.demo-host-items label { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.demo-headers > .demo-pages-note { border-top: 1px solid var(--di-line); }
+/* ?host=close: a pretend host (close-host.mjs), its list of articles, its log, and the editor in its dialog or page. */
+.demo-close-host { font: .95rem/1.5 system-ui, sans-serif; color: #1d1b18; }
+@media (prefers-color-scheme: dark) { .demo-close-host { color: #ece8e1; } }
+.demo-close-list { max-width: 50rem; margin: 0 auto; padding: 1rem 1.25rem; }
+.demo-close-list h1 { font-size: 1.4rem; margin: .5rem 0; }
+.demo-close-list h2 { font-size: 1.05rem; margin: 1rem 0 .3rem; }
+.demo-close-log { padding-left: 1.4rem; font-variant-numeric: tabular-nums; }
+.demo-close-host #editor.demo-close-editor { flex: 1; min-height: 0; }
+.demo-close-bar { margin: 0; padding: .35rem .75rem; font-size: .85rem; background: #f1ede6; color: #1d1b18; border-bottom: 1px solid #d9d2c6; }
+.demo-close-bar span { font-weight: 600; }
+.demo-close-bar label { cursor: pointer; }
+.demo-close-dialog[open], .demo-close-shell:not([hidden]) { display: flex; flex-direction: column; }
+.demo-close-dialog { width: min(72rem, 94vw); height: 88vh; padding: 0; border: 0; border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
+.demo-close-dialog:focus, .demo-close-dialog:focus-visible { outline: none; }   /* the box itself: its controls have their own rings */
+.demo-close-dialog::backdrop { background: rgba(20, 18, 15, .45); }
+.demo-close-shell { height: 78vh; margin: 0 1.25rem 1.25rem; }
+.demo-close-in-inline .demo-close-shell { height: 60vh; max-width: 60rem; margin: 0 auto 1.25rem; }
+.demo-close-shell[hidden] { display: none; }

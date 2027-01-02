@@ -1,6 +1,7 @@
 // draft.inator: the Markdown beyond CommonMark and GFM that articles may use (docs/data-contract.md, "The Markdown"),
-// as an extension for marked, the renderer the demos use: footnotes ([^1] and "[^1]: …"), superscript (^st^), and
-// subscript (H~2~O). Tables and ~~strikethrough~~ are GFM, which marked already has.
+// as an extension for marked, the renderer the demos use: footnotes ([^1] and "[^1]: …"), superscript (^st^),
+// subscript (H~2~O), and underlining (++words++, as markdown-it-ins writes it, drawn as <u>; an addition to Markdown:
+// CommonMark's _x_ is already emphasis). Tables and ~~strikethrough~~ are GFM, which marked already has.
 //
 // The HTML matches Python-Markdown's footnotes extension and pymdown-extensions' caret and tilde, which a Python site
 // (KR) uses, so the preview and the site take the same styles:
@@ -139,7 +140,7 @@ export function footnoteChips(markdown) {
       title: `${name}${quoted(r.note)}. Click, or press Enter just before it, to go to the note.` });
   }
   for (const d of defs) {
-    const title = !d.first ? `A second note labelled [^${d.label}]: readers see only the first. Click, or press Enter just before it, to go to the first.`
+    const title = !d.first ? `A second note labeled [^${d.label}]: readers see only the first. Click, or press Enter just before it, to go to the first.`
       : !d.uses ? `The note [^${d.label}], not used in the text, so readers won’t see it. Its text follows.`
         : `The note for footnote ${d.n}, used ${d.uses === 1 ? 'once' : d.uses + ' times'}; its text follows. Click, or press Enter just before it, to go to where it’s used.`;
     out.push({ from: d.start, to: d.end, kind: 'footnote-def', label: d.label, fixed: true,
@@ -148,6 +149,9 @@ export function footnoteChips(markdown) {
   }
   return out.sort((a, b) => a.from - b.from);
 }
+
+/** Underlined words: "++" with no space just inside, to the next "++" not followed by "+". */
+export const UNDERLINE = /^\+\+(?=[^\s+])((?:\\.|[^\\])+?)(?<![\s\\])\+\+(?!\+)/;
 
 /** The marked extension. `marked` is the instance it's used with (notes are drawn with it). */
 export function markdownExtras(marked) {
@@ -165,6 +169,19 @@ export function markdownExtras(marked) {
     },
     renderer(t) { return `<${tag}>${this.parser.parseInline(t.tokens)}</${tag}>`; }
   });
+  // Underlining: ++words++. Not after a letter or digit (C++), not "+++", nothing but a space or "+" just inside.
+  const underline = {
+    name: 'underline', level: 'inline',
+    start: src => { const m = /(^|[^\w+\\])\+\+(?=[^\s+])/.exec(src); return m ? m.index + m[1].length : undefined; },
+    tokenizer(src, tokens) {
+      const prev = tokens?.length ? String(tokens[tokens.length - 1].raw || '').slice(-1) : '';
+      if (/[\w+\\]/.test(prev)) return undefined;
+      const m = UNDERLINE.exec(src);
+      if (!m) return undefined;
+      return { type: 'underline', raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]) };
+    },
+    renderer(t) { return `<u>${this.parser.parseInline(t.tokens)}</u>`; }
+  };
   return {
     extensions: [
       {
@@ -183,7 +200,8 @@ export function markdownExtras(marked) {
         }
       },
       script('superscript', '^', 'sup'),
-      script('subscript', '~', 'sub')
+      script('subscript', '~', 'sub'),
+      underline
     ],
     hooks: {
       preprocess(markdown) {

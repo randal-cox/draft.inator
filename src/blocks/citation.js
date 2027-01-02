@@ -46,7 +46,7 @@
   // The one keyword this site writes and reads (cite.inator 0.5.1: one configured keyword, default cite; #33).
   var KEYWORD = /^[a-z][a-z-]*$/.test(window.DRAFT_CITATION_KEYWORD || '') ? window.DRAFT_CITATION_KEYWORD : 'cite';
 
-  // Split on a separator outside quotes, honouring backslash escapes (citation.inator's notation).
+  // Split on a separator outside quotes, honoring backslash escapes (citation.inator's notation).
   function split(s, sep) {
     var out = [], cur = '', q = false;
     for (var i = 0; i < s.length; i++) {
@@ -61,7 +61,7 @@
   }
   // One work's text, split into its id and fields, keeping each separator exactly as written: a pipe (with any spaces
   // around it), or, since cite.inator 0.5.1, plain whitespace before the next field name. Quotes and escapes are
-  // honoured, so a quoted value may hold anything.
+  // honored, so a quoted value may hold anything.
   function splitParts(s) {
     var parts = [], seps = [], cur = '', q = false, i = 0, m;
     s = s.trim();
@@ -342,7 +342,11 @@
     // {cite credit}), so a work whose id merely starts with one of those words (list-2001) still opens.
     // Space or line breaks may come before and after the keyword ({\n  cite\n  bell-1992-ritual\n}). Each run of spaces
     // is taken whole, so it runs in linear time on any text (src/editor/numbering.js, citePattern).
-    pattern: new RegExp('\\{\\s*' + KEYWORD + '\\s+(?=\\S)(?!endnote(?:[\\s|}])|(?:list|nocite|tags)\\s|(?:evidence|credit)(?:[\\s|}]))((?:[^{}\\\\\\s]|\\\\.|\\s+(?=[^\\s}]))*)\\s*\\}'),
+    // A quoted value is read whole, as citation.inator reads it: braces inside it are part of the value
+    // ({cite a | prefix:"see {ref eq:a}"}), and a quote left open means it isn't a marker ({cite a cue:"unfinished}
+    // stays text, so saving the form never rewrites it). A quote can only start a value or end it, so each character
+    // is still read one way, and the pattern stays linear.
+    pattern: new RegExp('\\{\\s*' + KEYWORD + '\\s+(?=\\S)(?!endnote(?:[\\s|}])|(?:list|nocite|tags)\\s|(?:evidence|credit)(?:[\\s|}]))((?:[^{}\\\\\\s"]|\\\\.|"(?:[^"\\\\]|\\\\.)*"|\\s+(?=[^\\s}]))*)\\s*\\}'),
     fromBlock: function (match) { return { items: parse(match[1]), layout: layoutOf(match[0], match[1]) }; },
     toBlock: function (data) { return build(data.items, null, data.layout); },
     // What reading the marker repaired, in words, so the form can say so and let it be saved even though nothing in

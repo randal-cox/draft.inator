@@ -1,4 +1,4 @@
-// draft.inator: where code is in Markdown, by CommonMark's rules, so nothing inside code is taken for a block, maths,
+// draft.inator: where code is in Markdown, by CommonMark's rules, so nothing inside code is taken for a block, math,
 // a heading, a break, a table, or a footnote. Pure (no window, no document, no browser or Node APIs).
 //
 // Fenced code (CommonMark 0.31, "Fenced code blocks"): a line of three or more backticks or tildes, indented up to three

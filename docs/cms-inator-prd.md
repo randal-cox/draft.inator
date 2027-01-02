@@ -7,7 +7,7 @@ draft.inator.
 ```
               cite.inator
                    │
-              draft.inator        ← one text: blocks, citations, maths, Tidy view, Word import, preview
+              draft.inator        ← one text: blocks, citations, math, Tidy view, Word import, preview
              ╱            ╲
        cms.inator       doc.inator
   (a site's content,    (a paper's documents,
@@ -154,7 +154,7 @@ stays as a description of KR today.
   stays until then.
 - **People features it enables** (later, KR's): a My Page (grown from `/you/`), articles about people, a contributor
   directory where each person chooses what's shown, and messages relayed without exposing addresses.
-- **Accounts owned by an organisation,** not a person: a shared Teatro Korazon account owns Google sign-in, Cloudflare,
+- **Accounts owned by an organization,** not a person: a shared Teatro Korazon account owns Google sign-in, Cloudflare,
   and domains, recoverable by Christopher and Randal; passwords in a shared password manager.
 
 What this means for cms.inator:
@@ -177,7 +177,7 @@ Two kinds of sign-in, kept apart because they protect different things:
 
 | | For | How | Built? |
 |---|---|---|---|
-| **Editor sign-in** | Writing: opening drafts, merging | GitHub OAuth through a Pages Function | **Built** in KR (`functions/cms-auth/`); generalised here |
+| **Editor sign-in** | Writing: opening drafts, merging | GitHub OAuth through a Pages Function | **Built** in KR (`functions/cms-auth/`); generalized here |
 | **Reader sign-in** | Reading gated pages | Cloudflare Access, one-time PIN by email | Set up by hand in KR; generated and checked here |
 
 - **S2.1 `whoami()`** in the browser returns one answer from both: `{ person, github, groups, roles }`.
@@ -279,9 +279,9 @@ point: three questions need three records.
 
 - For a site, the everyday case is the editorial workflow: a contributor's suggestion, a curator's edit, a
   publisher's merge. Each is an event with an actor, so "who wrote this paragraph, who accepted it" can be shown.
-- Colouring text by author is a **view** over these records: draft.inator draws it (a decoration hook, as Tidy view
+- Coloring text by author is a **view** over these records: draft.inator draws it (a decoration hook, as Tidy view
   decorates markers); cms.inator supplies the spans. Exact overlap with a baseline (the desk's "original wording"
-  overlay) is a different, weaker thing and is labelled as such.
+  overlay) is a different, weaker thing and is labeled as such.
 - Restoring, moving, or merging text keeps its lineage; the person who resolves a merge doesn't become the author of
   what they merged. Unknown origins stay unknown.
 - An AI author is an actor like any other where a site's policy allows one, and is always named.
@@ -297,7 +297,7 @@ point: three questions need three records.
 
 ### 7. The media library (L)
 
-From draft.inator's roadmap 0.7: browse, details with a sidecar record (alt, credit, licence, source), where each
+From draft.inator's roadmap 0.7: browse, details with a sidecar record (alt, credit, license, source), where each
 image is used, crop and rotate, upload limits, location data stripped.
 
 - **Immutable assets by identity** (from the desk): an asset is stored once, named by its content hash, and referenced
@@ -329,7 +329,7 @@ instead of code, and the "suggest an edit → resolved" flow links a note to the
 
 | Today in draft.inator | Goes to | Why |
 |---|---|---|
-| `mountEditor`, blocks, Tidy view, citations and import, maths, Word import, Markdown extras, preview | **Stays** | Writing one text |
+| `mountEditor`, blocks, Tidy view, citations and import, math, Word import, Markdown extras, preview | **Stays** | Writing one text |
 | The Details panel (`details.js`), `yaml.js`, `frontmatter.js`, `picker.js` | cms.inator | Fields of an entry are CMS |
 | `github.js` (the workflow saver) | cms.inator | Storage and workflow are CMS |
 | Roadmap 0.5 (entities, permissions), 0.6 (entry list, history), 0.7 (media), 0.8 (access checks) | cms.inator | CMS |
@@ -344,7 +344,7 @@ instead of code, and the "suggest an edit → resolved" flow links a note to the
 2. draft.inator gains a **header slot** (an element the host fills above the text: cms.inator puts its fields there)
    and an `onChange(body)` callback. It stops knowing about collections.
 
-From 22 Dec 2026, **no new CMS behaviour goes into draft.inator** (agreed with Randal).
+From 22 Dec 2026, **no new CMS behavior goes into draft.inator** (agreed with Randal).
 
 ## Not doing
 
@@ -369,7 +369,7 @@ From 22 Dec 2026, **no new CMS behaviour goes into draft.inator** (agreed with R
 ## Lessons from the contamination writing desk
 
 Randal and Theandra built a local writing desk on draft.inator 0.4.0 for a scientific letter (Contamination Explorer
-0.1.0, commit `9585e875`), with roll-back history, parameterised computed figures, an "original wording" overlay, and
+0.1.0, commit `9585e875`), with roll-back history, parameterized computed figures, an "original wording" overlay, and
 PDF output. Its handoff (23 Dec 2026) is the source for 6, 6a, 6b, and the media notes above. What it teaches, by
 owner:
 
@@ -433,13 +433,13 @@ merged by a curator or admin, as always.
 1. `whoami()`: GitHub user, Access identity, and the matching person.
 2. `accounts:` on people; KR's `HYPO_USERS` and the curator list read from them (a KR pull request).
 3. `cms-inator access`: `access.json`, the Access checklist (or API script, per question 3), and the leak check,
-   generalising KR's.
+   generalizing KR's.
 4. `cms-inator codeowners`: CODEOWNERS from roles and `editors:`, and a check that it's current.
 
 **Day 3: KR adopts it**
 1. KR's `/admin/edit.html` on cms.inator: essays, topics, and people, no constants (a KR pull request).
 2. The You page, tabbed, with "signed in as" and groups, and "Sign in to edit" (a KR pull request).
-3. History generalised from KR's `admin/history.js`.
+3. History generalized from KR's `admin/history.js`.
 4. If time allows: the entry list's first cut (search and filters over the build's index).
 
 Left for after the 25th: the media library, scheduled publishing, renames across references, membership sign-up,

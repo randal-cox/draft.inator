@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { findBreaks, breakInsert, breakDeletion, breakHTML, breakLabel, breakChip, writeBreak, parseBreak } from '../src/editor/breaks.js';
+import { validGap, readGap, columnStyleCSS } from '../src/editor/column-style.js';
+import { printCSS, printHTML, paperArticle } from '../src/editor/print.js';
+import { standaloneHTML } from '../src/editor/file-menu.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -36,7 +39,7 @@ Dear editor, {cite bell-1992-ritual | cue:"Bell 1992" | locator:12}.
 
   {break section|start: continuous}  
 
-{break line | thickness:2}
+{break rule | thickness:2}
 `;
 
 test('a page with breaks comes back byte for byte, and a second pass changes nothing', () => {
@@ -49,8 +52,8 @@ test('a page with breaks comes back byte for byte, and a second pass changes not
   // The finder reads each break as it is written: kind, options, and spaces included.
   const found = findBreaks(PAGE);
   assert.deepEqual(found.map(b => b.raw), ['{break page}', '{break section | start:odd | columns:2 | balance:"yes"}', '{break column}',
-    '  {break section|start: continuous}  ', '{break line | thickness:2}']);
-  assert.deepEqual(found.map(b => b.type), ['page', 'section', 'column', 'section', 'line']);
+    '  {break section|start: continuous}  ', '{break rule | thickness:2}']);
+  assert.deepEqual(found.map(b => b.type), ['page', 'section', 'column', 'section', 'rule']);
   assert.deepEqual(found.map(b => [b.begins, b.columns]), [['new-page', null], ['odd', 2], ['new-page', null], ['continuous', null], ['new-page', null]]);
   for (const b of found) assert.equal(PAGE.slice(b.start, b.end), b.raw);
   // Options it doesn't know are kept, in place.
@@ -76,13 +79,13 @@ test('not in code, and not when only mentioned in a line', () => {
   assert.ok(r.html.includes('Type {break page} on a line of its own.'));
 });
 
-test('each kind\'s HTML: a labelled separator, with a class for its print rule', () => {
+test('each kind\'s HTML: a labeled separator, with a class for its print rule', () => {
   const html = l => breakHTML(findBreaks(l)[0]);
   assert.equal(html('{break page}'), '<div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>');
   assert.equal(html('{break column}'), '<div class="di-break di-break-column" role="separator" aria-label="Column break"><span>Column break</span></div>');
   assert.equal(html('{break section}'), '<div class="di-break di-break-section di-break-start-new-page" role="separator" aria-label="Section break, new page"><span>Section break · new page</span></div>');
   assert.equal(html('{break section | start:even | columns:3}'), '<div class="di-break di-break-section di-break-start-even" role="separator" aria-label="Section break, even page, 3 columns"><span>Section break · even page · 3 columns</span></div>');
-  assert.equal(html('{break line}'), '<div class="di-break di-break-line" role="separator" aria-label="Break: line"><span>Break: line</span></div>');
+  assert.equal(html('{break rule}'), '<div class="di-break di-break-rule" role="separator" aria-label="Break: rule"><span>Break: rule</span></div>');
   // Values it doesn't know aren't applied (kept as written): columns:9 is more than six; start:sideways isn't a start.
   assert.equal(breakLabel(findBreaks('{break section | columns:9 | start:sideways}')[0]), 'Section break · new page');
   // Section options mean nothing on a page break.
@@ -128,8 +131,8 @@ test('the dialog writes only what changed, and keeps what it doesn\'t know', () 
   assert.equal(writeBreak({ ...c, columns: 2 }, c), '{break section | start:new-page | columns:2}');
   assert.equal(writeBreak({ ...c }, c), '{break section | start:new-page | columns:x}');
   // A kind it doesn't know, kept.
-  const d = findBreaks('{break line | thickness:2}')[0];
-  assert.equal(writeBreak(d, d), '{break line | thickness:2}');
+  const d = findBreaks('{break rule | thickness:2}')[0];
+  assert.equal(writeBreak(d, d), '{break rule | thickness:2}');
   assert.deepEqual(parseBreak('section', '| start:"odd"').start, 'odd');
 });
 
@@ -157,4 +160,58 @@ test('first_page: a section option, read, drawn as data-di-first-page, written b
   assert.equal(findBreaks('{break page | first_page:blank}')[0].firstPage, null, 'only a section has it');
   assert.match(breakHTML(b), / aria-label="Section break, odd page, no header on its first page" data-di-first-page="no_header"><span>/);
   assert.doesNotMatch(breakHTML(findBreaks('{break section}')[0]), /data-di-first-page/);
+});
+
+test('gap: and divider: on a section with columns: read, drawn, written back as written, and nothing without them', () => {
+  for (const v of ['0', '1cm', '8mm', '0.5in', '18pt', '100mm']) assert.ok(validGap(v), v);
+  for (const v of ['', '1', '1 cm', '-1mm', '101mm', '9in', '2rem', '1cm; color: red', '10%', undefined]) assert.ok(!validGap(v), String(v));
+  const line = '{break section | columns:2 | gap:"1cm" | keep:"me" | divider:yes}';
+  const b = findBreaks(line)[0], w = (change, was = b) => writeBreak({ ...was, ...change }, was);
+  assert.deepEqual([b.gap, b.divider], ['1cm', true]);
+  assert.equal(w({}), line, 'byte for byte');
+  assert.equal(w({}, findBreaks(w({}))[0]), line, 'a second pass changes nothing');
+  assert.equal(w({ gap: '8mm' }), '{break section | columns:2 | gap:8mm | keep:"me" | divider:yes}');
+  assert.equal(w({ gap: null, divider: false }), '{break section | columns:2 | keep:"me"}');
+  assert.equal(w({ columns: 1 }), '{break section | keep:"me"}', 'they go with the columns');
+  assert.equal(w({ type: 'page' }), '{break page | keep:"me"}');
+  assert.equal(writeBreak({ type: 'section', begins: 'odd', columns: 2 }, b), '{break section | columns:2 | gap:"1cm" | keep:"me" | divider:yes | start:odd}', 'a caller that doesn\'t know them drops neither');
+  assert.equal(writeBreak({ type: 'section', columns: 3, gap: '0', divider: true }), '{break section | columns:3 | gap:0 | divider:yes}');
+  for (const odd of ['{break section | columns:2 | gap:wide | divider:dotted}', '{break section | gap:1cm | divider:yes}', '{break section | columns:2 | divider:no}']) {
+    const o = findBreaks(odd)[0];
+    assert.equal(writeBreak(o, o), odd);
+    assert.match(writeBreak({ ...o, begins: 'even' }, o), new RegExp('^' + odd.slice(0, -1).replace(/\|/g, '\\|')), 'kept when something else changes');
+  }
+  assert.match(breakLabel(b), /· 2 columns · 1cm gap · line between$/);
+  assert.match(breakChip(b).explain, /in two columns 1cm apart with a line between them/);
+  // Drawn: a class and an attribute, never a style attribute; only valid values; and nothing for a break without them.
+  const html = l => renderArticle(`A.\n\n${l}\n\nB.`, { render: md }).html;
+  const both = html(line);
+  assert.match(both, /<div class="di-columns di-columns-2 di-columns-divider" data-di-column-gap="1cm">/);
+  assert.doesNotMatch(both, /style=/);
+  assert.match(html('{break section | columns:2 | gap:wide}'), /<div class="di-columns di-columns-2">/);
+  assert.doesNotMatch(html('{break section | gap:1cm | divider:yes}'), /di-columns|1cm|line between/, 'no columns, nothing to set apart');
+  assert.equal(columnStyleCSS(both), '.di-paper .di-columns-2[data-di-column-gap="1cm"] { column-gap: min(1cm, 25%); }\n.di-paper .di-columns-divider { column-rule: 1px solid #777; }');
+  assert.equal(columnStyleCSS(html('{break section | columns:3 | gap:0}')), '.di-paper .di-columns-3[data-di-column-gap="0"] { column-gap: min(0px, 16.67%); }');
+  assert.equal(columnStyleCSS('<div class="di-columns di-columns-2" data-di-column-gap="1cm; } body { color: red">'), '', 'checked again');
+  const plain = html('{break section | columns:2}');
+  assert.equal(columnStyleCSS(plain), '');
+  assert.doesNotMatch(printCSS({ article: plain }), /column-rule|data-di-column-gap/);
+  // On paper and in a downloaded page; the preview's own style is left off the paper copy.
+  const live = both.replace('data-di-column-gap="1cm"', 'data-di-column-gap="1cm" style="column-gap: min(1cm, 25%);"');
+  assert.equal(paperArticle(live), paperArticle(both));
+  assert.ok(printHTML({ article: live }).includes('.di-paper .di-columns-2[data-di-column-gap="1cm"] { column-gap: min(1cm, 25%); }'));
+  assert.ok(standaloneHTML({ article: both }).includes('.di-article .di-columns-divider { column-rule: 1px solid #777; }'));
+});
+
+test('readGap: a number alone gets the unit its writer expects, and the unit is always written', () => {
+  const g = (v, l) => readGap(v, l).gap;
+  for (const l of ['en-GB', 'fr-CA', 'de-DE', 'fr', '', undefined]) assert.deepEqual(['1', '1.5', '3', '8', '12'].map(v => g(v, l)), ['1cm', '1.5cm', '3cm', '8mm', '12mm'], String(l));
+  assert.deepEqual(['1', '.5', '0,5', '18'].map(v => g(v, 'en-US')), ['1in', '0.5in', '0.5in', '18pt']);
+  assert.equal(g('1,5', 'de-DE'), '1.5cm');
+  for (const [v, want] of [['1 cm', '1cm'], ['8MM', '8mm'], ['0', '0'], ['0.0', '0'], ['.5in', '0.5in']]) assert.deepEqual(readGap(v, 'en-US'), { gap: want, guessed: false, ok: true }, v);
+  assert.deepEqual(readGap('  '), { gap: null, guessed: false, ok: true });
+  assert.equal(readGap('1', 'en-US').guessed, true);
+  for (const v of ['wide', '-1', '1rem', '400', '1cm; color: red', '1.2.3']) assert.equal(readGap(v, 'en-GB').ok, false, v);
+  // In the article itself a number alone is still no gap: it would mean something else on another reader's computer.
+  assert.equal(parseBreak('{break section | columns:2 | gap:1}').gap, null);
 });
