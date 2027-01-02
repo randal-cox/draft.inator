@@ -1995,12 +1995,17 @@ export function mountEditor(root, options = {}) {
     const all = () => [...preview.querySelectorAll('figure')], at = all().findIndex(f => [...f.querySelectorAll('[data-di-figure-tag]')].some(b => b.dataset.diFigureTag === tag));
     const top = () => (all()[at]?.getBoundingClientRect().top ?? 0) - readPane.getBoundingClientRect().top;
     const was = top(), focused = preview.contains(document.activeElement);
-    let last = readPane.scrollTop;
-    holding++; preview.style.setProperty('min-height', `${preview.offsetHeight}px`);
+    // Only a press, a wheel, or a touch is the writer's own scrolling: WebKit moves the pane by itself as it is redrawn.
+    let theirs = false;
+    const own = () => { theirs = true; }, ways = ['wheel', 'touchmove', 'pointerdown', 'keydown'], opts = { capture: true, passive: true };
+    for (const w of ways) root.addEventListener(w, own, opts);
+    // The text is refreshed too, and its own small scroll would bring the preview to the paragraph at its top.
+    const quiet = () => { clearTimeout(followTimer); followQuietUntil = Date.now() + 600; previewQuietUntil = Date.now() + 250; };
+    quiet(); holding++; preview.style.setProperty('min-height', `${preview.offsetHeight}px`);
     return done => {
-      if (done) { holding--; if (!holding) preview.style.removeProperty('min-height'); }
+      if (done) { for (const w of ways) root.removeEventListener(w, own, opts); holding--; if (!holding) preview.style.removeProperty('min-height'); }
       if (destroyed) return;
-      if (at >= 0 && Math.abs(readPane.scrollTop - last) <= 1) { previewQuietUntil = Date.now() + 250; readPane.scrollTop += top() - was; last = readPane.scrollTop; }
+      if (at >= 0 && !theirs) { quiet(); readPane.scrollTop += top() - was; }
       const f = all()[at];
       if (focused && f && document.activeElement === document.body) {
         const b = f.querySelector('[data-di-figure-tag]');
