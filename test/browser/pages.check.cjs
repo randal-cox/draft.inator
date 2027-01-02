@@ -384,6 +384,18 @@ const pastNote = async page => { if (KIND === 'webkit') await page.locator('dial
     await context.close();
   });
 
+  await check('{heading}: each page says the first heading that starts on it, or the one still running; deeper ones don’t count; print too', async () => {
+    const { page, context } = await open(browser), W = n => 'The ferry crossed at dawn and came back with salt. '.repeat(n);
+    try {
+      await page.evaluate(t => { window.draftEditor.pageView = 'pages'; window.draftEditor.text = t; },
+        `{header left}\n{heading}\n{header end}\n\n# Crossings\n\n${W(8)}\n\n## The ferry\n\n${W(70)}\n\n### Salt\n\n${W(4)}\n\n## The *river*\n\n${W(3)}\n\n## The bell\n\n${W(60)}\n`);
+      await page.waitForTimeout(2200);
+      const r = await page.evaluate(() => [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheets .di-sheet')].map(s => [s.querySelector('.di-sheet-head .di-slot-left').textContent, [...s.querySelectorAll('.di-sheet-body :is(h1, h2)')].map(h => h.textContent.trim())]));
+      let held = '';
+      for (const [said, on] of r) { assert.equal(said, on[0] ?? held, JSON.stringify(r)); held = on.at(-1) ?? held; }
+      assert.ok(r.length > 3 && r.some(([s, on]) => s === 'The ferry' && !on.length) && r.some(([s, on]) => s === 'The bell' && !on.length), JSON.stringify(r));
+    } finally { await context.close(); }
+  });
   await check('Landscape on upright paper: each sheet turned to fill it, straight on landscape paper and where the browser takes the size; Safari says what it can’t choose', async () => {
     const { page, context } = await open(browser);
     await waitPages(page);

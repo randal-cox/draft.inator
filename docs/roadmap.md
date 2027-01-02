@@ -49,7 +49,7 @@ A small release about the printed page (Randal, 1 Jan 2027).
 - [ ] The column line's own look: its thickness, style, and color (Randal, 1 Jan 2027).
 - [ ] Column balancing.
 - [ ] Page orientation per section.
-- [ ] The `{heading}` running-head token.
+- [x] The `{heading}` running-head token.
 - [ ] Watermarks (Randal, 1 Jan 2027; for later): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every
       page in Print and on paper, as Google Docs has.
 - [ ] A header and footer for Annotated's outer page (Randal, 1 Jan 2027; for later), optional, saying what the copy is and

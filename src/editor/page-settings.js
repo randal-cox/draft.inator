@@ -191,7 +191,7 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     const sections = s.sections?.length ? s.sections : [{ title: '' }];
     const count = Math.max(2, s.pages || 2);
     const numbers = pageNumbers(Array.from({ length: count }, () => 0), settings);
-    const shown = slotTexts(1, { ...numbers[1], section: 0 }, { ...s, sections: [{ title: sections[0]?.title || '', slots: {} }] }, settings);
+    const shown = slotTexts(1, { ...numbers[1], section: 0, heading: sections[0]?.title || '' }, { ...s, sections: [{ title: sections[0]?.title || '', slots: {} }] }, settings);
     for (const x of SLOTS) {
       const b = buttons.get(x.path), text = shown[x.row][x.col];
       b.querySelector('.di-mini-text').textContent = text;

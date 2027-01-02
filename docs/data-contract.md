@@ -361,7 +361,9 @@ document:
 ```
 
 Tokens in a header or footer: `{page}`, `{pages}` (the last page's number, without restarts), `{section}` (the section's
-first heading at `numbering.section_level`, else its first heading), `{section-page}`, `{section-pages}`, `{title}`,
+first heading at `numbering.section_level`, else its first heading), `{heading}` (unreleased: the first
+heading that starts on the page, or else the last one before it; headings at `numbering.section_level` and above),
+`{section-page}`, `{section-pages}`, `{title}`,
 `{date}`, `{author}` (the last three from the page's front matter, the title falling back to its first heading). A
 token not in this list stays as written. `pageNumbers(…)`, `slotTexts(…)`, and `pageBoxCSS(…)` in
 `src/editor/pages.js` (pure) are one implementation; see "Headers and footers in the text", below, for a section's own.
@@ -1540,6 +1542,8 @@ problems.
 
 - 0.7.0 (additive, test.inator's #202): `mountEditor`'s `textLabel`, the editable text's
   accessible name (above, "The text pane's name"). Without it, the name is as before.
+- Unreleased (additive, Randal, 1 Jan 2027): the `{heading}` token in a header or footer (above, "Page"). An earlier
+  version shows it as written. `pageNumbers`'s result may carry `heading`, which `slotTexts` reads.
 - Unreleased (additive, Randal, 1 Jan 2027): `gap:` and `divider:` on a section break with columns (above, "Breaks"). A
   break with neither is drawn byte for byte as before. An earlier reader still reads a break that has them as a section
   break, since an option it doesn't know is kept and ignored: it draws the columns with its own gap and no line.

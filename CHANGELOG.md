@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`{heading}`: a running head that follows the headings** (Randal, 1 Jan 2027). In a header or footer, it says the first
+  heading that starts on the page, or else the one before it, so a long article with no section breaks can say where the
+  reader is. It counts `##` headings and above (the document's section level). In Document settings, Page, it is the
+  **Heading** button. Additive. Tests: `pages.test.js`, `pages.check.cjs`.
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
   page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A
