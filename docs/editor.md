@@ -1738,8 +1738,8 @@ A renderer is an object:
 |---|---|
 | `label` | Its name in the Figure dialog ("Wave") |
 | `params` | name → `{ type, min, max, step, choices, default, required, label, help }`. `type` is `number`, `integer`, `string`, `enum`, or `boolean`; `choices` (for `enum`) are strings or `{ value, label }` |
-| `render(params, { el, theme, signal, width })` | Draws the figure: resolves to an SVG string, an `SVGElement`, or an `HTMLElement`, or draws into `el` and resolves to nothing. `params` are typed (numbers are numbers) |
-| `toSVG(params)` | Optional: the figure as an SVG string, for static output (print, export, servers). Without it, static output uses `render` in a detached element (in a browser) |
+| `render(params, { el, theme, signal, width, label, tag })` | Draws the figure: resolves to an SVG string, an `SVGElement`, or an `HTMLElement`, or draws into `el` and resolves to nothing. `params` are typed (numbers are numbers). `label` and `tag` say which figure it is; a change to the caption or alt text alone doesn't draw it again |
+| `toSVG(params, { label, tag })` | Optional: the figure as an SVG string, for static output (print, export, servers). Without it, static output uses `render` in a detached element (in a browser) |
 | `fingerprint` | Optional: the engine's version (a release, or a hash of its source), recorded with every drawing |
 | `saved` | Optional (0.7.0): `true` when it draws a result the app kept and never works it out again. The Figure dialog and the figure's chip then say Saved, not Live, by its `label`, and a dialog with no `params` shows no Settings |
 | `validate(params)` | Optional: checks across settings; returns messages, or `{ key, message }` objects |
@@ -1870,6 +1870,34 @@ import { renderStatic } from '/admin/draft-inator/editor/js-figures.js';
 const drawings = await renderStatic(body, { wave });
 for (const d of drawings) if (d.status === 'ok') await store.put(`${slug}/${d.label || 'figure-' + d.start}.svg`, d.svg);
 ```
+
+### Saved drawings
+
+An app that keeps each figure's drawing can have that one shown, rather than a live one (#154):
+
+```js
+figures: {
+  renderers: { wave },
+  savedSVG: ({ name, label, tag, params }) => store.get(label),   // null, an SVG, or { svg, valid, why }; at once, not a promise
+  keepSVG: async ({ name, label, tag, svg, params, fingerprint }) => store.put(label, svg)   // a new one the writer chose
+}
+```
+
+- **Nothing kept** (`null`): the figure is drawn live, as without the option.
+- **Sound:** the saved SVG is what the preview, Print, and export show. The stamp in it is compared with the settings in
+  the text and the renderer's `fingerprint`. Where they differ, the editor says what, beside the figure: "Saved figure,
+  drawn with other settings. Amplitude was 0.4, now 0.6." Readers and paper don't get that line.
+- **Broken:** `valid: false` (the app's own check failed; `why` in a few words), something that isn't an SVG, another
+  renderer's drawing, or an error. The editor says the saved figure isn't available. It never draws a live one in its
+  place unasked, and it counts in "to fix".
+- **Compare…** (or **Draw it again…**) opens the Figure dialog, with both drawings and what differs. Choosing **A new
+  drawing** and saving gives it to `keepSVG`. Without `keepSVG`, it shows until the page is closed. If the app refuses, the
+  writer is told, and the app's saved figure is as it was.
+- `figureSVG` and `figureSVGs` give the saved SVG unchanged (`saved: 'saved'` or `'older'`), and `failed` for a broken one,
+  so an app that stores what they return never stores a live drawing over a saved one.
+- A figure is asked for by its label. To the app, a figure with a new label is a new figure.
+
+Try it in the demo: `?host=saved`.
 
 ### For hosts: the pure module
 

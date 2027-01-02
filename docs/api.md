@@ -74,7 +74,7 @@ Contents: [editor.js](#editorjs) · [mountEditor options](#mounteditor-options) 
 | `blocks` | `string[]` | Only these block ids (`'citation'`, `'figure'`) |
 | `images` | `Array<{ label, path, url? }>` or `{ items?, import?, resolve? }` | Images a figure can choose (`items`, or the array as before). 0.7.0, for a host that keeps images ([the data contract](data-contract.md#host-images-070)): `import(file)` → `Promise<{ label, path, url? }>`, used by every upload (the Figure dialog's Upload an image, and a Word file's pictures) instead of an address kept only in this browser: the field says "Importing…" while it waits and Insert waits too; a rejection is shown in the dialog, which stays open and writes nothing. `resolve(src)` → an address (a string or `{ url }`) or `null`, for a source with a scheme of its own that the host retains (`asset:abc`): `null` is missing, shown as "not available from the app", never drawn from anything else. With either, Save refuses a figure whose image isn't the host's ([`imageProblems()`](#the-editor-object)). A `path` is written bare in the tag: no spaces, quotes, braces, pipes, or backslashes (`IMAGE_PATH`) |
 | `context` | `{ author? }` or `() => { author? }` (0.7.0) | The host's document context: `author` (a name, a list, or a function returning either) is what `{author}` in headers and footers reads when the front matter names no one (no `author` or `authors`, or an empty one). The front matter always wins, and nothing is written into it. Not `actor` (who is editing now) and not `people` (comment avatars) ([the data contract](data-contract.md#byline-context-070)) |
-| `figures` | `{ renderers?, staticSVG?, timeout?, width?, licenses? }` | Figures. Live figures ([editor.md](editor.md#live-figures)): `renderers` by name (over `window.DraftFigures`'s); `staticSVG({ name, label, tag })` → a saved SVG string or `null`, shown when a figure's renderer isn't here; `timeout` a renderer may take (10 000 ms); `width` of static drawings (640). `licenses`: more choices for the Figure dialog's license menu (strings, or `{ value, label }`), listed after the standard ones (`LICENSES`); a choice only fills the field, which still takes any text |
+| `figures` | `{ renderers?, staticSVG?, savedSVG?, keepSVG?, timeout?, width?, licenses? }` | Figures. Live figures ([editor.md](editor.md#live-figures)): `renderers` by name (over `window.DraftFigures`'s); `staticSVG({ name, label, tag })` → a saved SVG string or `null`, shown when a figure's renderer isn't here; `timeout` a renderer may take (10 000 ms); `width` of static drawings (640). `licenses`: more choices for the Figure dialog's license menu (strings, or `{ value, label }`), listed after the standard ones (`LICENSES`); a choice only fills the field, which still takes any text |
 | `publicFolder` | `string` | Upload path written in tags. Default `'/uploads'` |
 | `math` | `{ katex, macros?, refNames? }` | Math; `refNames: { eq, fig, tab }`, each `n => words` |
 | `comments` | `boolean` | `false` turns comments off: no Insert → Comment… or Tools → Comments…, and `{comment …}` tags stay in the text box as text. They are still never published (default `true`) |
@@ -912,11 +912,21 @@ Live figures ({figure js:<name> | …}), with no window or document: what the ed
 | `checkRenderer(name, renderer)` | Problems with a renderer (empty when fine) |
 | `resolveRenderers(...sources)` | A `Map` of good renderers, first source winning, with `problems` |
 | `createFigureRegistry()` | `{ renderers, register, get, names }` |
-| `renderFigure(renderer, params, { el, theme, signal, width, timeout, prefer })` | The drawing's markup; rejects with `AbortError` when canceled, an `Error` when it fails or times out |
+| `renderFigure(renderer, params, { el, theme, signal, width, timeout, prefer, label, tag })` | The drawing's markup; rejects with `AbortError` when canceled, an `Error` when it fails or times out |
 | `stampSVG(svg, { name, label, fingerprint, tag, params, alt })`, `readStamp(svg)` | Mark a drawing with what made it, and read that back |
-| `renderStatic(text, renderers, { document, timeout, width, signal })` | Static stamped SVGs: `[{ start, end, label, name, tag, status, svg, fingerprint, params, errors, warnings }]`; `status` `ok`, `missing`, `invalid`, or `failed` |
-| `drawingKey(name, renderer, values, mode)` | The preview's cache key for a drawing |
+| `renderStatic(text, renderers, { document, timeout, width, signal, saved })` | Static stamped SVGs: `[{ start, end, label, name, tag, status, svg, fingerprint, params, errors, warnings }]`; `status` `ok`, `missing`, `invalid`, or `failed` |
+| `drawingKey(name, renderer, values, mode, label)` | The preview's cache key for a drawing |
 | `JS_SOURCE`, `RENDERER_NAME`, `SHARED_OPTIONS`, `PARAM_TYPES`, `NUMBER`, `DEFAULT_TIMEOUT` | The patterns, names, and limits above |
+### saved-figures.js
+
+What an app's saved drawing means for a live figure ([editor.md](editor.md#saved-drawings)), with no window or document.
+
+| Export | What it does |
+|---|---|
+| `savedFigure(answer, { name, params, renderer })` | Reads what `savedSVG` returned: `{ state, svg, why, differences }`, `state` `none`, `saved`, `older`, or `broken` |
+| `askSaved(savedSVG, { name, label, tag, renderer })` | Asks the app and reads the answer; an app that throws has a broken one |
+| `differencesText(list)`, `savedWords(saved)` | What differs, and what is said beside or in place of the drawing |
+
 ### tag-options.js
 
 What changed inside a tag, said by its options, with no window or document: Compare versions and Who wrote what use it

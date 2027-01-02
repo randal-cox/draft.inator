@@ -14,6 +14,7 @@ import { compileHTML } from '../../vendor/citation-inator/citation-compiler.mjs'
 import katex from '../../vendor/katex/katex.mjs';
 import * as codemirror from '../../vendor/codemirror/codemirror.mjs';
 import { wave } from './wave.mjs';
+import { renderStatic } from '../../src/editor/js-figures.js';
 import { createBrowserVersions } from '../../src/editor/versions.js';
 import { buildHistory, seedHistory, PEOPLE } from './history.js';
 import { hostItemsOn, spellcheckAtStart, hostToolbarItems, hostHeader } from './host-items.mjs';
@@ -85,9 +86,20 @@ const hostCompact = new URLSearchParams(location.search).get('host') === 'compac
 const savedWave = { saved: true, label: 'Wave, as saved on 3 March', fingerprint: 'wave 1.0.0', render: () => savedWave.toSVG(),
   toSVG: () => wave.toSVG({ amplitude: 0.6, frequency: 3, color: 'green', style: 'line', bars: 24 }) };
 const savedFigure = '\n\n{figure js:saved-wave | label:fig:saved | alt:"A green sine wave, three waves long." | caption:"A figure the app saved."}\n';
+// ?host=saved: an app that keeps each live figure's drawing (docs/editor.md, "Saved drawings"). One was kept with the
+// settings the text still has, one with older ones, and one is damaged. A new drawing a writer chooses is kept in memory.
+const hostSaves = new URLSearchParams(location.search).get('host') === 'saved';
+const keptDrawings = new Map();
+const WAVES = [['same', 0.6, 3], ['older', 0.4, 3], ['damaged', 0.6, 2]];
+const waveTag = (id, a, f) => `{figure js:wave | label:fig:${id} | alt:"A sine wave, ${f} waves long." | caption:"The app's ${id} figure." | amplitude:${a} | frequency:${f} | color:green | style:line | bars:24}`;
+const savedWaves = '\n\n' + WAVES.map(([id, , f]) => waveTag(id, 0.6, f)).join('\n\n') + '\n';
+if (hostSaves) {
+  for (const [id, a, f] of WAVES) { const [d] = await renderStatic(waveTag(id, a, f), { wave }); keptDrawings.set('fig:' + id, { svg: d.svg, valid: id !== 'damaged' }); }
+}
 const baseLoad = withDetails ? sampleArticle : historySample ? async () => history.text : fetchSample;
 const load = hostSeams && !historySample ? async () => (await baseLoad()).replace(/\n*$/, '') + seamFigures
-  : hostCompact ? async () => (await baseLoad()).replace(/\n*$/, '') + savedFigure : baseLoad;
+  : hostCompact ? async () => (await baseLoad()).replace(/\n*$/, '') + savedFigure
+  : hostSaves ? async () => (await baseLoad()).replace(/\n*$/, '') + savedWaves : baseLoad;
 
 // Save here acts as a host's save would, sending nothing, and makes a saved version in this browser (File → Versions…
 // lists them). With ?save=host it says how much of the file a real save would change, against the sample.
@@ -346,7 +358,8 @@ window.draftEditor = mountEditor(closeDemo ? closeDemo.element : document.getEle
   }),
   // Live figures: the host's own renderers, by name ({figure js:wave | …}). Only these run; the text gives them settings.
   // `licenses` adds the site's own wording to the Figure dialog's license menu, after the standard licenses.
-  figures: { renderers: { wave, ...(hostCompact && { 'saved-wave': savedWave }) }, licenses: ['Used with permission'] },
+  figures: { renderers: { wave, ...(hostCompact && { 'saved-wave': savedWave }) }, licenses: ['Used with permission'],
+    ...(hostSaves && { savedSVG: f => keptDrawings.get(f.label) || null, keepSVG: async f => { keptDrawings.set(f.label, { svg: f.svg, valid: true }); } }) },
   storageKey: historySample ? HISTORY_DRAFT : sample === 'access' ? 'draft-inator-editor-access' : sample === 'anonymity' ? 'draft-inator-editor-anonymity' : sample === 'private' ? 'draft-inator-editor-private' : importSample ? 'draft-inator-editor-import' : sample === 'equations' ? 'draft-inator-editor-equations' : sample === 'figures' ? 'draft-inator-editor-figures' : sample === 'members' ? 'draft-inator-editor-members' : sample === 'boxes' ? 'draft-inator-editor-boxes' : sample === 'pages' ? 'draft-inator-editor-pages' : sample === 'columns' ? 'draft-inator-editor-columns' : sample === 'align' ? 'draft-inator-editor-align' : sample === 'cite-quotes' ? 'draft-inator-editor-cite-quotes' : commentSample ? 'draft-inator-editor-comments' : sample === 'limit' ? 'draft-inator-editor-limit' : withDetails ? 'draft-inator-editor-file' : 'draft-inator-editor-essay',   // whole files: a body-only draft from 0.4 isn't offered
   citations: { compileHTML, cache: structuredClone(siteCache), citationStyle: 'chicago-author-date' },
   tidy: new URLSearchParams(location.search).get('tidy') === 'off' ? null : { codemirror },   // Tidy view: citations, figures, and math as chips (?tidy=off for the plain text box)

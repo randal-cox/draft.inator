@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Saved drawings: an app can have its own kept drawing shown in place of a live one** (#154, for docs.inator). With
+  `figures.savedSVG`, a sound saved figure stays the figure. The editor says what differs when the text's settings have
+  changed, and says when a saved one isn't available instead of drawing it live unasked. **Compare…** shows both in the
+  Figure dialog, and `figures.keepSVG` gets a new one the writer chooses. Renderers are told the figure's label and tag.
+  Also fixed: with the `print.render` option, live figures were missing on paper. Additive. Tests: `saved-figures.test.js`,
+  `saved-figures.check.cjs`.
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
   page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A
