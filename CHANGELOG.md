@@ -4,12 +4,16 @@
 
 - **Print across sheets…: one large page on several sheets of everyday paper, to be joined** (Randal, 1 Jan 2027). It is in
   the File menu where a page is larger than Letter or A4, such as 11 × 13 inches. Choose the sheets and the overlap; a
-  small drawing shows the pieces, and the dialog says how many sheets it takes. Each sheet has a dashed line at
-  every cut, numbered in order, registration marks that meet on the sheets that join (past the cuts, so none are left at
-  the end), and its row and column at the foot. Nothing is saved in the page. Tests:
+  small drawing shows the pieces, and the dialog says how many sheets it takes. Each sheet is cut only where
+  it lies over another, along a dashed line; its edge goes on the other's solid line, and registration marks meet. All of
+  them are cut off or covered, so none is left, and the outside needs no cutting. Nothing is saved in the page. Tests:
   `tiles.test.js`, `print-sheets.check.cjs`.
 - **A paper size or margin typed without its unit takes yours** (Randal, 2 Jan 2027): `11` is 11in in the US, and `28` is
   28cm elsewhere. The box says so as you type, and the unit is always written. Tests: `pages.test.js`, `pages.check.cjs`.
+- **Page setup for other apps** (asked for by docs.inator and test.inator). `createPageSetup` in `page-panel.js` is the Page
+  tab of Document settings as a panel: paper, orientation, margins, and the six header and footer places. The app supplies
+  the settings, the tokens, and the preview, and keeps Save and Print. Draft's own dialog is drawn by the same code and
+  hasn't changed. See `docs/page-setup.md` and `demo/page-setup`. Tests: `page-panel.test.js`, `page-panel.check.cjs`.
 - **Fixed: an import changed the article even when the site couldn't keep the new works** (Randal, 1 Jan 2027). Import
   citations and Save without importing now give the site the works first and wait for its answer. If it fails, the article
   stays as it was, and the writer is told why and can try again. A host's `onRecords` is now called before the text

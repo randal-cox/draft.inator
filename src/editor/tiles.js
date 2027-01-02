@@ -1,10 +1,11 @@
 // draft.inator: one large page printed across several sheets of everyday paper, to be joined (File → Print across
 // sheets…). Each drawn page (paginate.js) is laid on a grid of sheets, each showing its own piece, the pieces
-// overlapping so there is something to glue. Every sheet keeps a blank edge, since printers can't print to it. Dashed
-// lines say where to cut, and in what order; registration marks (a cross in a circle) say where two sheets meet. The marks
-// are in the sheets' blank edges, and each is past a dashed line: once every line is cut, none is left (Randal, 2 Jan
-// 2027). A line at
-// the foot says which piece it is. Nothing is saved: the page's settings and its text stay as they
+// overlapping so there is something to glue. Every sheet keeps a blank edge, since printers can't print to it. A sheet is
+// cut (a dashed line) only where it lies over another: its left side, its top, or both. Its cut edge goes on the other
+// sheet's solid line, and registration marks (a cross in a circle, half of it cut away) meet. All of these are in what is
+// cut off, or on the overlap, which the next sheet covers: once joined, none is left, and the outside needs no cutting
+// (Randal, 2 Jan 2027). Small gray corners say where the page itself ends, for a writer who wants it trimmed.
+// Nothing is saved: the page's settings and its text stay as they
 // are. tilePlan is pure; tileSheets works on the elements it is given, its sizes set through the CSSOM, never a style
 // attribute (a strict Content Security Policy refuses those).
 
@@ -54,44 +55,36 @@ export function largerThanUsual(setup, locale) {
   return !tilePlan(setup, Object.keys(PAPER).find(k => PAPER[k].name === usual.size) || 'a4').fits;
 }
 
-/** A registration mark's size, in millimeters: it fits a sheet's blank edge, clear of the paper's own edge. */
-const MARK = 5.5;
+/** A registration mark's size, in millimeters: it fits in the smallest overlap. */
+const MARK = 4.4;
 /**
- * Where a sheet's registration marks go: their centers on the sheet, in millimeters. Two sheets that join have them at
- * the same places on the page: on the line where the upper sheet is cut, in the blank edges at the seam's two ends. A
- * seam between rows has them only at the page's far left and right, since the rows are joined first.
+ * Where a sheet's registration marks go: their centers on the sheet, in millimeters. Two sheets that join have one at the
+ * same place on the page, on the line where the upper one is cut, and on an overlap that a later sheet covers: a seam
+ * between columns has it where the row below goes, and one between rows where the next column does. So a page in one row
+ * or one column has none: its cut edge and its solid line are all there is to match, with the words on each side.
  */
-export function pieceMarks({ row, column, width, height }, plan) {
-  const { edge, across, down, overlap } = plan, out = 3, marks = [];
-  const top = edge - out, foot = edge + height + out, left = edge - out, right = edge + width + out;
-  if (column) marks.push({ x: edge, y: top }, { x: edge, y: foot });
-  if (column + 1 < across) marks.push({ x: edge + width - overlap, y: top }, { x: edge + width - overlap, y: foot });
-  for (const y of [row && edge, row + 1 < down && edge + height - overlap]) if (y) {
-    if (!column) marks.push({ x: left, y });
-    if (column + 1 === across) marks.push({ x: right, y });
-  }
+export function pieceMarks({ row, column, width, height }, { edge, across, down, overlap }) {
+  const right = edge + width - overlap, foot = edge + height - overlap, marks = [];
+  if (row + 1 < down) for (const x of [column && edge, column + 1 < across && right]) if (x) marks.push({ x, y: foot + overlap / 2 });
+  if (column + 1 < across) for (const y of [row && edge, row + 1 < down && foot]) if (y) marks.push({ x: right + overlap / 2, y });
   return marks;
 }
 
 /**
- * Where a sheet is cut: `at` is the line's place on the sheet, in millimeters. Each row is joined first (cut 1), then the
- * rows (cut 2), and the page's own four sides come last, with all joined, since the marks for the joins are past them. So
- * every mark is past a line that is cut after it was used. A side with no mark, under the next sheet, isn't cut.
- * @returns {Array<{ side: 'left'|'top'|'right'|'bottom', at: number, step: number, words: string }>}
+ * A sheet's lines: `cut` ones (dashed), where it lies over the sheet on its left or above, and the others (solid), where
+ * the next sheet's cut edge goes. `at` is the line's place on the sheet, in millimeters.
+ * @returns {Array<{ side: 'left'|'top'|'right'|'bottom', at: number, cut: boolean, words: string }>}
  */
-export function pieceCuts({ row, column, width, height }, { edge, across, down }) {
-  const rows = across > 1 ? 2 : 1, last = (across > 1) + (down > 1) + 1;
-  const end = { step: last, words: `Cut ${last}, with ${last > 1 ? 'all the sheets joined' : 'nothing to join'}` };
-  const row2 = `Cut ${rows}${across > 1 ? ', with the row joined' : ''}`;
+export function pieceLines({ row, column, width, height }, { edge, across, down, overlap }) {
+  const cut = (side, where) => ({ side, at: edge, cut: true, words: `Cut here. This edge goes on the solid line of the sheet ${where}` });
   return [
-    { side: 'left', at: edge, ...(column ? { step: 1, words: 'Cut 1, then lay this sheet over the one on its left' } : end) },
-    { side: 'top', at: edge, ...(row ? { step: rows, words: `${row2}, then lay ${across > 1 ? 'it over the row above' : 'this sheet over the one above'}` } : end) },
-    column + 1 === across && { side: 'right', at: edge + width, ...end },
-    { side: 'bottom', at: edge + height, ...(row + 1 < down ? { step: rows, words: row2 } : end) }
+    column && cut('left', 'on the left'), row && cut('top', 'above'),
+    column + 1 < across && { side: 'right', at: edge + width - overlap, cut: false, words: 'The next sheet’s cut edge goes on the solid line' },
+    row + 1 < down && { side: 'bottom', at: edge + height - overlap, cut: false, words: 'The cut edge of the sheet below goes on the solid line' }
   ].filter(Boolean);
 }
 
-/** What a sheet says at its foot. */
+/** Which piece a sheet is. */
 export const pieceWords = ({ row, column }, { across, down }, page, pages) => `${pages > 1 ? `Page ${page}, ` : ''}row ${row + 1} of ${down}, column ${column + 1} of ${across}`;
 
 /**
@@ -104,8 +97,11 @@ export const tilesCSS = plan => `
 .di-tile-window { position: absolute; left: ${plan.edge}mm; top: ${plan.edge}mm; overflow: hidden; contain: strict; }
 .di-tile-window > .di-sheet { position: absolute; box-shadow: none; break-after: auto !important; page-break-after: auto !important; }
 .di-tile-guide { position: absolute; left: 0; top: 0; width: ${plan.width}mm; height: ${plan.height}mm; }
-.di-tile-cut { stroke: #000; stroke-width: .2; stroke-dasharray: 2.4 1.6; }
+.di-tile-line { stroke: #000; stroke-width: .2; }
+.di-tile-cut { stroke-dasharray: 2.4 1.6; }
 .di-tile-mark * { fill: none; stroke: #000; stroke-width: .2; }
+.di-tile-mark circle { fill: #fff; }
+.di-tile-corner { stroke: #999; stroke-width: .15; fill: none; }
 .di-tile-guide text { font: 2.1px system-ui, sans-serif; fill: #000; }
 @media print { .di-sheets > .di-sheet.di-tile { height: calc(${plan.height}mm - 1px); } }`;
 
@@ -122,19 +118,25 @@ export function tileSheets(into, setup, { paper, overlap }) {
   // The lines, the marks, and their words: one drawing over the sheet, in millimeters.
   const guide = (piece, own, words) => {
     const add = (to, name, at, text = '') => { const n = doc.createElementNS(SVG, name); for (const [k, v] of Object.entries(at)) n.setAttribute(k, String(v)); if (text) n.textContent = text; to.append(n); return n; };
-    const svg = doc.createElementNS(SVG, 'svg'), W = own.width, H = own.height, by = own.edge + MARK;
+    const svg = doc.createElementNS(SVG, 'svg'), W = own.width, H = own.height, { edge } = own, right = edge + piece.width, foot = edge + piece.height;
     svg.setAttribute('class', 'di-tile-guide'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('aria-hidden', 'true');
-    for (const { side, at, step, words: says } of pieceCuts(piece, own)) {
-      const up = side === 'left' || side === 'right', out = side === 'left' ? at - 2.9 : side === 'right' || side === 'top' ? at + (up ? 1.3 : -1.3) : at + 2.9;
-      const line = at + (side === 'left' || side === 'top' ? -0.1 : 0.1);   // just outside the cut: none of its ink stays on the page
-      add(svg, 'line', { class: 'di-tile-cut', 'data-side': side, 'data-step': step, ...(up ? { x1: line, x2: line, y1: 0, y2: H } : { x1: 0, x2: W, y1: line, y2: line }) });
-      add(svg, 'text', up ? { transform: `translate(${out} ${by}) rotate(90)` } : { x: by, y: out }, says);
+    const lines = pieceLines(piece, own), name = lines.find(l => l.cut) || lines.at(-1);   // the sheet's name goes where it is cut off or covered
+    for (const line of lines) {
+      const { side, at, cut, words: says } = line, up = side === 'left' || side === 'right';
+      // A cut line is just outside its cut, and a solid one a little under the sheet that goes there, so that a cut not
+      // quite straight still covers it: no ink stays.
+      const on = at + (cut ? -0.1 : 0.3), from = edge + MARK, text = line === name ? `${words}. ${says}` : says;
+      add(svg, 'line', { class: `di-tile-line${cut ? ' di-tile-cut' : ''}`, 'data-side': side, ...(up ? { x1: on, x2: on, y1: 0, y2: H } : { x1: 0, x2: W, y1: on, y2: on }) });
+      const out = side === 'left' ? at - 2.9 : side === 'top' ? at - 1.3 : side === 'right' ? right + 1.3 : foot + 2.9;
+      add(svg, 'text', { ...(up ? { transform: `translate(${out} ${from}) rotate(90)` } : { x: from, y: out }), ...(line === name && { class: 'di-tile-words' }) }, text);
     }
     for (const { x, y } of pieceMarks(piece, own)) {
       const g = add(svg, 'g', { class: 'di-tile-mark' }), r = MARK / 2;
-      add(g, 'circle', { cx: x, cy: y, r: 1.8 }); add(g, 'path', { d: `M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}` });
+      add(g, 'circle', { cx: x, cy: y, r: 1.5 }); add(g, 'path', { d: `M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}` });
     }
-    add(svg, 'text', { class: 'di-tile-words', x: by, y: H - 4.4 }, words);
+    // The page's own corners, short and gray, outside it.
+    for (const [x, sx, mine] of [[edge, -1, !piece.column], [right, 1, piece.column + 1 === own.across]]) for (const [y, sy, its] of [[edge, -1, !piece.row], [foot, 1, piece.row + 1 === own.down]])
+      if (mine && its) add(svg, 'path', { class: 'di-tile-corner', d: `M${x + sx} ${y}h${sx * 4}M${x} ${y + sy}v${sy * 4}` });
     return svg;
   };
   let count = 0;
@@ -191,7 +193,7 @@ export function askTiles({ el, root, setup, pages = null, locale = '', webkit = 
   const go = el('button', { type: 'submit', class: 'di-primary di-tiles-go', text: 'Print…' }), cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const dialog = el('dialog', { class: 'di-dialog di-ask di-break-dialog di-tiles', 'aria-labelledby': `di-tiles-${n}-title` }, [
     el('form', { method: 'dialog' }, [el('h2', { id: `di-tiles-${n}-title`, text: 'Print across sheets' }),
-      el('p', { class: 'hint', text: `Each ${setup.size} page is printed in pieces, to be joined. Cut the dashed lines in the order they are numbered: round marks show where the sheets meet, and the last cuts take them off.` }),
+      el('p', { class: 'hint', text: `Each ${setup.size} page is printed in pieces, to be joined. Cut each sheet along its dashed lines only, and lay the cut edge on the solid line of the sheet before it, so that the round marks meet. The next sheet covers them.` }),
       el('div', { class: 'di-break-row' }, [paper.node, overlap.node]), el('div', { class: 'di-tiles-shown' }, [picture, says]), note,
       el('div', { class: 'di-actions' }, [el('span', { class: 'di-spacer' }), cancel, go])])]);
   function draw() {

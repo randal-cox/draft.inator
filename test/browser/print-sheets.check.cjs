@@ -48,26 +48,31 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
         for (let t = w.nextNode(); t; t = w.nextNode()) for (const m of t.data.matchAll(/\S/g)) { g.setStart(t, m.index); g.setEnd(t, m.index + 1); const b = g.getClientRects()[0]; if (!b?.width) continue; const id = key + ':' + k++; if (b.left >= view.left - .5 && b.right <= view.right + .5 && b.top >= view.top - .5 && b.bottom <= view.bottom + .5) seen.set(id, (seen.get(id) || 0) + 1); else if (!seen.has(id)) seen.set(id, 0); }
       }
       const at = s => { const o = s.getBoundingClientRect(), c = s.querySelector('.di-tile-window > .di-sheet').getBoundingClientRect(), v = s.querySelector('.di-tile-window').getBoundingClientRect(); return { x: (v.left - c.left) / mm, y: (v.top - c.top) / mm, edge: (v.left - o.left) / mm, w: o.width / mm, page: c.width / mm, right: (v.right - c.left) / mm, marks: [...s.querySelectorAll('.di-tile-mark')].map(t => { const b = t.getBoundingClientRect(); return [(b.left + b.width / 2 - c.left) / mm, (b.top + b.height / 2 - c.top) / mm, b.width / mm]; }) }; };
-      const left = s => {
-        const o = s.getBoundingClientRect(), keep = { l: o.left, t: o.top, r: o.right, b: o.bottom };
-        for (const c of s.querySelectorAll('.di-tile-cut')) { const b = c.getBoundingClientRect(); keep[c.dataset.side[0]] = /left|right/.test(c.dataset.side) ? b.left + b.width / 2 : b.top + b.height / 2; }
-        return [...s.querySelectorAll('.di-tile-mark, .di-tile-guide text')].map(x => x.getBoundingClientRect()).filter(b => b.right > keep.l + .5 && b.left < keep.r - .5 && b.bottom > keep.t + .5 && b.top < keep.b - .5).length;
-      };
-      // How far any dashed line's ink reaches onto the piece it is cut from.
-      const ink = Math.max(...sheets.flatMap(s => { const v = s.querySelector('.di-tile-window').getBoundingClientRect(); return [...s.querySelectorAll('.di-tile-cut')].map(c => { const b = c.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, half = parseFloat(getComputedStyle(c).strokeWidth) / 2; return half + { left: (x - v.left) / mm, top: (y - v.top) / mm, right: (v.right - x) / mm, bottom: (v.bottom - y) / mm }[c.dataset.side]; }); }));
-      return { ink, left: sheets.map(left), clipped: sheets.filter(s => { const o = s.getBoundingClientRect(); return [...s.querySelectorAll('.di-tile-guide text')].some(t => { const b = t.getBoundingClientRect(); return b.left < o.left || b.right > o.right || b.top < o.top || b.bottom > o.bottom; }); }).length, whole: sheets.every(s => /strict|size/.test(getComputedStyle(s.querySelector('.di-tile-window')).contain)), n: sheets.length, pages: new Set(sheets.map(s => s.querySelector('.di-sheet').dataset.page)).size, missing: [...seen.values()].filter(v => !v).length, chars: seen.size, at: sheets.slice(0, 4).map(at), words: sheets.slice(0, 4).map(s => s.querySelector('.di-tile-words').textContent), cuts: sheets.slice(0, 4).map(s => s.querySelectorAll('.di-tile-cut').length) };
+      // The sheets cut where they lie over another and joined, in page coordinates; what ink of theirs still shows.
+      const first = sheets.filter(s => s.querySelector('.di-sheet').dataset.page === sheets[0].querySelector('.di-sheet').dataset.page), lies = first.map(s => {
+        const o = s.getBoundingClientRect(), c = s.querySelector('.di-tile-window > .di-sheet').getBoundingClientRect(), v = s.querySelector('.di-tile-window').getBoundingClientRect(), cut = x => !!s.querySelector(`.di-tile-cut[data-side=${x}]`);
+        return { s, c, l: (cut('left') ? v.left : o.left) - c.left, t: (cut('top') ? v.top : o.top) - c.top, r: o.right - c.left, b: o.bottom - c.top };
+      });
+      const left = lies.flatMap((a, i) => [...a.s.querySelectorAll('.di-tile-mark, .di-tile-line, .di-tile-guide text')].filter(x => {
+        const b = x.getBoundingClientRect();
+        for (let u = 0; u <= 8; u++) for (let w = 0; w <= 8; w++) {
+          const X = b.left + b.width * u / 8 - a.c.left, Y = b.top + b.height * w / 8 - a.c.top;
+          if (X > a.l + .3 && Y > a.t + .3 && X < a.r && Y < a.b && !lies.slice(i + 1).some(n => X >= n.l - .3 && Y >= n.t - .3 && X <= n.r && Y <= n.b)) return true;
+        }
+        return false;
+      }).map(x => `${i + 1}: ${x.getAttribute('class')} ${x.textContent}`));
+      return { left, clipped: sheets.filter(s => { const o = s.getBoundingClientRect(); return [...s.querySelectorAll('.di-tile-guide text')].some(t => { const b = t.getBoundingClientRect(); return b.left < o.left || b.right > o.right || b.top < o.top || b.bottom > o.bottom; }); }).length, whole: sheets.every(s => /strict|size/.test(getComputedStyle(s.querySelector('.di-tile-window')).contain)), n: sheets.length, pages: new Set(sheets.map(s => s.querySelector('.di-sheet').dataset.page)).size, missing: [...seen.values()].filter(v => !v).length, chars: seen.size, at: sheets.slice(0, 4).map(at), words: sheets.slice(0, 4).map(s => s.querySelector('.di-tile-words')?.textContent), cuts: sheets.slice(0, 4).map(s => s.querySelectorAll('.di-tile-cut').length) };
     });
     assert.equal(r.clipped, 0, 'the words beside the lines are whole');
-    assert.ok(r.ink < 0.05, `ink of a dashed line left inside its cut: ${r.ink} mm`);
-    assert.ok(r.left.every(n => n === 0), `marks or words left once every line is cut: ${r.left}`);
+    assert.deepEqual(r.left, [], 'joined with the outside uncut, no mark, line, or word is left');
     assert.ok(r.whole, 'each piece laid out in one, or paper moves the page’s last lines off its foot');
     assert.equal(r.n, r.pages * 4); assert.ok(r.chars > 3000); assert.equal(r.missing, 0, `${r.missing} characters whole on no sheet`);
     const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.5, `${what}: ${a}, not ${b}`);
     near(r.at[0].page, 279.4, 'true size'); near(r.at[0].w, 215.9, 'Letter'); near(r.at[0].right - r.at[1].x, 12.7, 'overlap');
-    // Registration marks: sheets 1 and 2 share two, drawn at the same places on the page, on the line where 2 is cut.
+    // Registration marks: sheets 1 and 2 share one, at the same place on the page, on the line where 2 is cut.
     const shared = r.at[0].marks.filter(a => r.at[1].marks.some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1));
-    assert.equal(shared.length, 2, JSON.stringify(r.at.map(x => x.marks))); for (const m of shared) { near(m[0], r.at[1].x, 'on the cut line'); near(m[2], 5.5, 'its size'); assert.ok(m[1] < 0 || m[1] > 200, 'off the page'); }
-    assert.deepEqual(r.cuts, [3, 4, 3, 4]); assert.match(r.words[3], /^(Page 1, )?row 2 of 2, column 2 of 2$/);
+    assert.equal(shared.length, 1, JSON.stringify(r.at.map(x => x.marks))); near(shared[0][0], r.at[1].x, 'on the cut line'); near(shared[0][2], 4.4, 'its size');
+    assert.deepEqual(r.cuts, [0, 1, 1, 2]); assert.match(r.words[3], /^(Page 1, )?row 2 of 2, column 2 of 2\. Cut here/);
   });
   if (KIND === 'chromium') await check('Printed: one Letter page for each sheet', async () => {
     const html = await page.evaluate(() => { const d = document.querySelector('.di-print-frame').contentDocument; return `<!DOCTYPE html><html><head><style>${[...d.adoptedStyleSheets[0].cssRules].map(r => r.cssText).join('\n')}</style></head><body>${d.querySelector('.di-sheets').outerHTML}</body></html>`; });

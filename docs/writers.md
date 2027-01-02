@@ -610,14 +610,15 @@ section that starts on the same page can't turn: under **The section starts**, c
 break goes back to the document's own way.
 
 If your page is larger than your printer's paper, choose **File → Print across sheets…**. It prints each page in pieces on
-Letter, A4, or Legal, at full size. Every dashed line is a cut, and the words beside it say when to make it:
+Letter, A4, or Legal, at full size. Start with the first sheet, and go along each row in turn:
 
-1. **Cut 1** is the left side of each sheet but the first in its row. Lay the sheet over the one on its left, so that the
-   round marks meet, and join them.
-2. **Cut 2** is between the rows. Lay each row over the one above, round marks matched, and join them.
-3. **Cut 3** is the page's own four sides, with all the sheets joined. No round marks are left.
+1. Cut the sheet along its dashed lines. There is one only where it lies over another sheet: on its left, above, or both.
+2. Lay the cut edge on the solid line of the sheet on its left, or above, so that the round marks and the words meet.
+3. Join them. What you covered is the overlap, which both sheets print, so there is room for glue or tape.
 
-If the page has only one row or one column, there is one cut fewer. The words at the foot of each sheet say which piece it is.
+The round marks and the lines all end up cut off or covered. You needn't cut the outside: it stays blank, with small gray
+corners where the page ends, in case you want it trimmed to size. A page in one row or one column has no round marks: match
+the cut edge, the solid line, and the words.
 
 Chrome, Edge, and Firefox take the paper from the page when you print. Safari doesn't, so there:
 

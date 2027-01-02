@@ -1591,3 +1591,9 @@ problems.
 - Unreleased: the Figure block keeps a tag's spacing and quotes as typed (above). Nothing new to read or render.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
+
+## Page setup in another app (unreleased)
+
+Additive (docs.inator and test.inator). `createPageSetup` (`page-panel.js`, [page-setup.md](page-setup.md)) reads and gives
+settings in the `page.*` shape above. It changes only what a person changes, leaves out a value that is the built-in one
+unless the app's settings wrote it, and keeps every key it doesn't know. The app keeps the settings; draft stores nothing.

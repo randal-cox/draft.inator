@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tilePlan, largerThanUsual, pieceWords, pieceMarks, pieceCuts, tilesCSS, TILE_PAPERS } from '../src/editor/tiles.js';
+import { tilePlan, largerThanUsual, pieceWords, pieceMarks, pieceLines, tilesCSS, TILE_PAPERS } from '../src/editor/tiles.js';
 import { PAPER, pageSetup } from '../src/editor/print.js';
 
 test('a large page on sheets: every bit of it on a sheet, pieces overlapping, and the way that takes fewer', () => {
@@ -26,45 +26,41 @@ test('which pages are offered it, and what each sheet says', () => {
   const grid = { across: 2, down: 2 };
   assert.equal(pieceWords({ row: 0, column: 0 }, grid, 1, 1), 'row 1 of 2, column 1 of 2');
   assert.equal(pieceWords({ row: 0, column: 1 }, grid, 3, 4), 'Page 3, row 1 of 2, column 2 of 2');
-  const cuts = (row, column, g) => pieceCuts({ row, column, width: 100, height: 200 }, { edge: 10, ...g }).map(c => `${c.side} ${c.step}`).join(', ');
-  assert.equal(cuts(0, 0, grid), 'left 3, top 3, bottom 2'); assert.equal(cuts(1, 1, grid), 'left 1, top 2, right 3, bottom 3');
-  assert.equal(cuts(1, 0, { across: 1, down: 2 }), 'left 2, top 1, right 2, bottom 2'); assert.equal(cuts(0, 1, { across: 2, down: 1 }), 'left 1, top 2, right 2, bottom 2');
+  const lines = (row, column, g) => pieceLines({ row, column, width: 100, height: 200 }, { edge: 10, overlap: 10, ...g }).map(l => `${l.side} ${l.cut ? 'cut' : l.at}`).join(', ');
+  assert.equal(lines(0, 0, grid), 'right 100, bottom 200'); assert.equal(lines(0, 1, grid), 'left cut, bottom 200'); assert.equal(lines(1, 1, grid), 'left cut, top cut');
+  assert.equal(lines(1, 0, { across: 1, down: 2 }), 'top cut'); assert.equal(lines(0, 0, { across: 1, down: 1 }), '');
   assert.match(tilesCSS(tilePlan({ width: '11in', height: '13in' }, 'letter')), /@page \{ size: 215\.9mm 279\.4mm; margin: 0; \}[\s\S]*contain: strict/);
 });
 
-test('registration marks: the same places on the page for two sheets that join, at both ends of the seam, and never on the page', () => {
-  for (const [width, height, paper] of [['11in', '13in', 'letter'], ['594mm', '841mm', 'a4'], ['11in', '13in', 'legal']]) for (const overlap of [5, 12.7, 25.4]) {
+const SIZES = [['11in', '13in', 'letter'], ['594mm', '841mm', 'a4'], ['11in', '13in', 'legal'], ['8.5in', '14in', 'letter']];
+test('registration marks: at the same place on the page for two sheets that join, on the seam', () => {
+  for (const [width, height, paper] of SIZES) for (const overlap of [5, 12.7, 25.4]) {
     const plan = tilePlan({ width, height }, paper, { overlap }), at = (r, c) => plan.pieces.find(p => p.row === r && p.column === c);
-    const onPage = p => pieceMarks(p, plan).map(m => [p.x + m.x - plan.edge, p.y + m.y - plan.edge].map(v => v.toFixed(3)).join());
+    const onPage = p => pieceMarks(p, plan).map(m => [p.x + m.x - plan.edge, p.y + m.y - plan.edge]), shared = (a, b) => onPage(a).filter(m => onPage(b).some(n => Math.hypot(m[0] - n[0], m[1] - n[1]) < 1e-6));
     for (const p of plan.pieces) {
-      for (const m of pieceMarks(p, plan)) {
-        assert.ok(Math.min(m.x, m.y, plan.width - m.x, plan.height - m.y) >= 6.9, 'clear of the paper’s own edge');
-        assert.ok(m.x < plan.edge || m.x > plan.edge + p.width || m.y < plan.edge || m.y > plan.edge + p.height, 'in the blank edge');
-      }
-      const right = at(p.row, p.column + 1);
-      if (right) assert.equal(onPage(p).filter(k => onPage(right).includes(k)).length, 2, `${width} ${paper}: a sheet and the one on its right share two`);
-    }
-    for (let r = 1; r < plan.down; r++) {
-      const row = n => plan.pieces.filter(p => p.row === n).flatMap(onPage), both = row(r - 1).filter(k => row(r).includes(k));
-      assert.equal(both.length, 2, 'two rows share the two at their ends');
+      const right = at(p.row, p.column + 1), below = at(p.row + 1, p.column);
+      if (right && p.row + 1 < plan.down) assert.ok(shared(p, right).some(m => Math.abs(m[0] - right.x) < 1e-6), `${width} ${paper}: on the seam to the right`);
+      if (below && p.column + 1 < plan.across) assert.ok(shared(p, below).some(m => Math.abs(m[1] - below.y) < 1e-6), 'and to the one below');
+      // The solid line is where the next sheet is cut.
+      const solid = side => pieceLines(p, plan).find(l => l.side === side)?.at - plan.edge;
+      if (right) assert.ok(Math.abs(p.x + solid('right') - right.x) < 1e-6); if (below) assert.ok(Math.abs(p.y + solid('bottom') - below.y) < 1e-6);
     }
   }
 });
 
-test('once every dashed line is cut, no registration mark is left, and each is cut off only after it was used', () => {
-  for (const [width, height, paper] of [['11in', '13in', 'letter'], ['594mm', '841mm', 'a4'], ['11in', '13in', 'legal'], ['8.5in', '14in', 'letter']]) for (const overlap of [5, 12.7, 25.4]) {
+test('joined, no mark or line is left: each is cut off, or under the next sheet, with the outside uncut', () => {
+  for (const [width, height, paper] of SIZES) for (const overlap of [5, 12.7, 25.4]) {
     const plan = tilePlan({ width, height }, paper, { overlap });
-    for (const p of plan.pieces) {
-      const cuts = pieceCuts(p, plan), at = side => cuts.find(c => c.side === side);
-      const past = (m, half) => cuts.filter(c => ({ left: m.x + half <= c.at, top: m.y + half <= c.at, right: m.x - half >= c.at, bottom: m.y - half >= c.at })[c.side]);
-      for (const m of pieceMarks(p, plan)) {
-        const gone = past(m, 2.75);
-        assert.ok(gone.length, `${width} on ${paper}: the whole mark at ${m.x}, ${m.y} is past a line`);
-        // A mark at a seam between columns (cut 1) goes at cut 2 or later; one between rows, at the last.
-        const seam = m.y < plan.edge || m.y > plan.edge + p.height ? 1 : plan.across > 1 ? 2 : 1;
-        assert.ok(Math.min(...gone.map(c => c.step)) > seam, 'not before its join');
+    // Each sheet's paper on the page, once cut, in the order they are laid.
+    const lies = plan.pieces.map(p => ({ l: p.x - (p.column ? 0 : plan.edge), t: p.y - (p.row ? 0 : plan.edge), r: p.x - plan.edge + plan.width, b: p.y - plan.edge + plan.height }));
+    const shows = (i, x, y) => x > lies[i].l && y > lies[i].t && x < lies[i].r && y < lies[i].b && !lies.slice(i + 1).some(s => x >= s.l && y >= s.t && x <= s.r && y <= s.b);
+    plan.pieces.forEach((p, i) => {
+      const dx = p.x - plan.edge, dy = p.y - plan.edge;
+      for (const m of pieceMarks(p, plan)) for (let a = 0; a < 24; a++) assert.ok(!shows(i, m.x + dx + 2.3 * Math.cos(a * Math.PI / 12), m.y + dy + 2.3 * Math.sin(a * Math.PI / 12)), `${width} on ${paper}, sheet ${i + 1}`);
+      for (const l of pieceLines(p, plan)) for (let k = 0.01; k < 1; k += 0.07) {
+        const on = l.at + (l.cut ? -0.1 : 0.3), [x, y] = /left|right/.test(l.side) ? [on, k * plan.height] : [k * plan.width, on];
+        assert.ok(!shows(i, x + dx, y + dy), `${width} on ${paper}, sheet ${i + 1}, ${l.side}`);
       }
-      for (const [side, last] of [['left', !p.column], ['top', !p.row], ['right', p.column + 1 === plan.across], ['bottom', p.row + 1 === plan.down]]) if (last) assert.ok(at(side), 'every side of the page is cut');
-    }
+    });
   }
 });

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+<title>Page setup in another app · draft.inator</title>
+<link rel="stylesheet" href="../../src/editor/editor.css">
+<link rel="stylesheet" href="page-setup.css">
+</head>
+<body>
+<main>
+  <h1>Page setup in another app</h1>
+  <p>This page stands for an app that isn’t draft.inator. The dialog, its buttons, and the settings are the app’s. Only the panel inside is draft’s. Nothing leaves this page.</p>
+  <p><button type="button" id="open">Page setup…</button></p>
+  <h2>What the app keeps</h2>
+  <pre id="kept" aria-live="polite"></pre>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <h2 id="dialog-title">Page setup</h2>
+  <div id="panel"></div>
+  <p id="preview" aria-live="polite"></p>
+  <p class="buttons"><button type="button" id="cancel">Cancel</button> <button type="button" id="save">Save</button></p>
+</dialog>
+<script type="module" src="page-setup.mjs"></script>
+</body>
+</html>

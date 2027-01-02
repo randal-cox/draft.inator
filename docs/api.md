@@ -787,11 +787,26 @@ preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a styl
 
 One large page on several sheets, to be joined (File → Print across sheets…). `tilePlan(page, paper, { overlap, edge, lying })`
 (pure: how the sheets lie, how many across and down, and each piece's place and size, in millimeters; `fits` when one sheet
-is enough), `largerThanUsual(setup, locale)`, `pieceWords(piece, plan, page, pages)` (a sheet's foot), `pieceMarks(piece, plan)`
-(its registration marks' centers, in millimeters), `pieceCuts(piece, plan)` (its cut lines, each `{ side, at, step, words }`,
-`step` being its place in the order), `tilesCSS(plan)`,
+is enough), `largerThanUsual(setup, locale)`, `pieceWords(piece, plan, page, pages)` (which piece a sheet is),
+`pieceMarks(piece, plan)` (its registration marks' centers, in millimeters), `pieceLines(piece, plan)` (its lines, each
+`{ side, at, cut, words }`: `cut` to cut along, else where the next sheet's cut edge goes), `tilesCSS(plan)`,
 `tileSheets(into, setup, { paper, overlap })` (the drawn pages on their sheets; returns how many), `askTiles(o)` (the dialog:
 `{ paper, overlap }` or `null`), `TILE_PAPERS`, `TILE_EDGE` (the blank edge, 10 mm), and `MOST_TILES` (400).
+
+### page-panel.js
+
+Page setup for another app ([page-setup.md](page-setup.md)).
+
+| Export | What it does |
+|---|---|
+| `createPageSetup(options)` | The panel: `{ element, value, problems, set, focus }` |
+| `pageProblems(page)` | What is wrong with a page's settings, `[{ path, message }]`; no window or document |
+
+### settings-row.js
+
+A setting's row, as Document settings and the page setup panel draw it: `rowParts(el, s, rid)` (badge, Reset, note, and
+hint), `simpleControl(el, s, parts, { rid, readable, changed, locale })` (a choice, yes or no, count, word, length, or template),
+`rowElement(el, s, parts, kids)`, and `focusable(control)`.
 
 ### column-style.js
 
