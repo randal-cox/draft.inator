@@ -31,6 +31,7 @@ const text = f => (there(f) ? fs.readFileSync(f, 'utf8') : '');
 
 /** Which step a sentence belongs to. One that fits nowhere is at the end, where all of them are. */
 export function stepOf(s) {
+  if (/: the script stopped|: its default export has to/.test(s)) return 'pages';
   if (/, an? (?:ancestor|descendant)|pedigree|icon isn’t there|has a logo:|of the (?:ancestor|descendant)s|one of the ancestors|family tree|the (?:license of|notices)|^License: (?!.*\bthe settings name no)/i.test(s)) return 'family';
   if (/^The milestone|your milestones/.test(s)) return 'milestones';
   if (/what changed in each release/.test(s)) return 'links';

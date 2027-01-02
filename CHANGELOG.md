@@ -7,7 +7,7 @@
   them. **Built with** is now **Pedigree**, at the same address, with a family tree that says what comes in your copy and
   what doesn't; Node.js and Jekyll are on it. Every notice in one file is linked from License. Report a problem is gone
   from the footer: GitHub is there. The site's settings are in `site/site.json`, which `node site/kit/setup.mjs` changes
-  on a page. From masthead.inator `aa9ea80`. Test: `test/site.test.js`.
+  on a page. From masthead.inator 0.1.0. Test: `test/site.test.js`.
 - **Print across sheets…: one large page on several sheets of everyday paper, to be joined** (Randal, 1 Jan 2027). It is in
   the File menu where a page is larger than Letter or A4, such as 11 × 13 inches. Choose the sheets and the overlap; a
   small drawing shows the pieces, and the dialog says how many sheets it takes. Each sheet is cut only where

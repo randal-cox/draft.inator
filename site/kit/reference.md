@@ -245,7 +245,7 @@ footer's links at the end. The builder draws them from the settings the site alr
 | Part | Where it comes from |
 |---|---|
 | The masthead | Your logo, name, line, colors, menus, and How to cite, at the size they are on the site, with a smaller one for phones. A menu that opens can't open there, so it goes to its first page. Many menus get a row of their own. |
-| The buttons | The first three pages in your menus, and the website. To choose your own, give one to four in `buttons`, the docs first: `[{ "href": "docs/", "label": "Read the docs" }]`. |
+| The buttons | The first three pages in your menus, and the website. To choose your own, give one to four in `buttons`, the docs first: `[{ "href": "docs/", "label": "Read the docs" }]`. Keep each to two or three short words: four long ones go onto two rows. |
 | TL;DR | `tldr`: who it is for, and what it does for them, in two or three sentences. Markdown works. |
 | The links at the end | [The footer](#the-footer), with the same links in the same order. |
 | Everything between | Yours. Why to use it, a picture of it in use, and how to start are good next parts. |

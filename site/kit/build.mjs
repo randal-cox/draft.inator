@@ -81,7 +81,16 @@ async function wordsOf(root, p, site) {
   if (typeof p.body === 'function') return p.body();
   if (/\.md$/i.test(p.body)) return docBody(root, site, p);
   const at = path.join(root, wordsFile(p.body));
-  if (/\.mjs$/.test(p.body)) return (await import(`${pathToFileURL(at).href}?at=${fs.statSync(at).mtimeMs}`)).default();
+  if (/\.mjs$/.test(p.body)) {
+    let words;
+    try { words = await (await import(`${pathToFileURL(at).href}?at=${fs.statSync(at).mtimeMs}`)).default(); } catch (e) {
+      // The first place in the project's own file, where the error says one.
+      const line = String(e?.stack || '').split('\n').map(l => l.includes(path.basename(at)) && /:(\d+)(?::\d+)?\)?$/.exec(l)?.[1]).find(Boolean);
+      throw footerError([`${wordsFile(p.body)}${line ? `, line ${line}` : ''}: the script stopped, so the page ${p.title} has no words. It says: ${e?.message || e}`]);
+    }
+    if (typeof words !== 'string') throw footerError([`${wordsFile(p.body)}: its default export has to return the words of the page ${p.title}, as text.`]);
+    return words;
+  }
   if (!/\.json$/.test(p.body)) return fs.readFileSync(at, 'utf8');
   const list = listOf(root, p.body);
   return Array.isArray(list?.milestones) ? milestonesBody(list, p.title) : '';
@@ -90,9 +99,11 @@ async function wordsOf(root, p, site) {
 // What is wrong in the pages and stylesheets the project writes itself.
 async function checkOwn(root, site) {
   const read = f => fs.readFileSync(path.join(root, f), 'utf8'), there = f => fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile(), wrong = [];
-  for (const p of site.pages) if (/\.json$/.test(p.body)) wrong.push(...checkMilestones(listOf(root, p.body)));
-  for (const p of site.pages) if ((await wordsOf(root, p, site)).includes(STARTER)) wrong.push(`${wordsFile(p.body)} has the starter’s words in it. Write your own, and take out the line ${STARTER}`);
-  for (const p of site.pages) wrong.push(...checkHtml(typeof p.body === 'string' ? wordsFile(p.body) : p.path, await wordsOf(root, p, site), { lines: /\.html$/.test(p.body) }));
+  const words = new Map();   // one page that can't be read doesn't hide what is wrong in the others
+  for (const p of site.pages) try { words.set(p, await wordsOf(root, p, site)); } catch (e) { if (!e.wrong) throw e; wrong.push(...e.wrong); }
+  for (const p of words.keys()) if (/\.json$/.test(p.body)) wrong.push(...checkMilestones(listOf(root, p.body)));
+  for (const [p, w] of words) if (w.includes(STARTER)) wrong.push(`${wordsFile(p.body)} has the starter’s words in it. Write your own, and take out the line ${STARTER}`);
+  for (const [p, w] of words) wrong.push(...checkHtml(typeof p.body === 'string' ? wordsFile(p.body) : p.path, w, { lines: /\.html$/.test(p.body) }));
   const kit = ['masthead.css', 'kit.css'].map(f => (site.kit || 'site/kit/') + f), all = (site.styles || []), some = [...new Set(site.pages.flatMap(p => p.styles || []))].filter(f => !all.includes(f) && there(f));
   const scripts = [...new Set(site.pages.flatMap(p => p.scripts || []))].filter(there), known = new Set([...kit, ...all, ...some, ...scripts].flatMap(f => namesIn(read(f))));
   for (const f of [...all, ...some]) wrong.push(...checkCss(f, read(f), { known, has: u => there(path.posix.join(path.posix.dirname(f), u)) }));
