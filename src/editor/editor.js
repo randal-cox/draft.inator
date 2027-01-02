@@ -3016,7 +3016,9 @@ export function mountEditor(root, options = {}) {
   }
   // How much of the paper's width the notes have now: enough to read, however small the page is drawn.
   function notesShare() {
-    const wide = Math.min(pagesHost.clientWidth, sheetsEl.querySelector('.di-sheet')?.offsetWidth || Infinity);
+    // The narrowest page decides, as drawn (fitPages fits the widest: a section can lie on its side).
+    const widths = [...sheetsEl.querySelectorAll('.di-sheet')].map(s => s.offsetWidth);
+    const wide = widths.length ? Math.min(...widths) * Math.min(1, pagesHost.clientWidth / Math.max(1, ...widths)) : pagesHost.clientWidth;
     return Math.min(0.45, Math.max(NOTES_SHARE, (NOTE_WIDTH + 24) / Math.max(1, wide)));
   }
   function placeNotes() {
@@ -3033,6 +3035,15 @@ export function mountEditor(root, options = {}) {
       const first = papers[0].getBoundingClientRect(), edge = X(papers[0].querySelector('.di-sheet').getBoundingClientRect().right), left = Math.round(edge + 16);
       notesEl.style.setProperty('left', `${left}px`);
       notesEl.style.setProperty('width', `${Math.floor(X(first.right) - left - 8)}px`);
+      // A page that lies the other way from the first has its notes at its own edge.
+      const spot = new Map(papers.map(p => {
+        const r = p.getBoundingClientRect(), e = X(p.querySelector('.di-sheet').getBoundingClientRect().right), l = Math.round(e + 16);
+        return [p, Math.abs(e - edge) < 1 ? { edge, left } : { edge: e, left: l, width: Math.floor(X(r.right) - l - 8) }];
+      }));
+      for (const [paper, list] of on) for (const { n } of list) {
+        const at = spot.get(paper);
+        n.style.setProperty('left', at.width ? `${at.left - left}px` : ''); n.style.setProperty('width', at.width ? `${at.width}px` : ''); n.style.setProperty('right', at.width ? 'auto' : '');
+      }
       for (const list of on.values()) for (const x of list) x.height = x.n.offsetHeight;
       // More notes than a page's paper holds: the paper goes on below the page, so every one is beside its own page.
       const GAP = 10, z = first.width / papers[0].offsetWidth || 1;
@@ -3044,11 +3055,11 @@ export function mountEditor(root, options = {}) {
       if (grew) fitPages();
       const lines = [];
       for (const [paper, list] of on) {
-        const p = paper.getBoundingClientRect(), at = list.map(({ m }) => m.getClientRects()[0] || m.getBoundingClientRect());
+        const own = spot.get(paper), p = paper.getBoundingClientRect(), at = list.map(({ m }) => m.getClientRects()[0] || m.getBoundingClientRect());
         const tops = stackNotes(list.map((x, i) => ({ at: Y(at[i].top), height: x.height })), { gap: GAP, top: Y(p.top) + GAP, bottom: Y(p.bottom) - GAP });
         list.forEach(({ n }, i) => {
           n.style.setProperty('top', `${Math.round(tops[i])}px`);
-          lines.push({ id: n.dataset.diComment, urgent: n.classList.contains('di-note-urgent'), d: linePath({ x: X(at[i].right), y: Y(at[i].bottom) }, edge, { x: left, y: Math.round(tops[i]) + 16 }) });
+          lines.push({ id: n.dataset.diComment, urgent: n.classList.contains('di-note-urgent'), d: linePath({ x: X(at[i].right), y: Y(at[i].bottom) }, own.edge, { x: own.left, y: Math.round(tops[i]) + 16 }) });
         });
       }
       drawLines(linesEl, lines);
