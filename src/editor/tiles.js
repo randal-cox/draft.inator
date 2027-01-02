@@ -1,8 +1,9 @@
 // draft.inator: one large page printed across several sheets of everyday paper, to be joined (File → Print across
 // sheets…). Each drawn page (paginate.js) is laid on a grid of sheets, each showing its own piece, the pieces
-// overlapping so there is something to glue. Every sheet keeps a blank edge, since printers can't print to it. Where a
-// sheet lies over the one before it, a dashed line says where to cut, and registration marks (a cross in a circle, half of
-// it cut away) meet the whole ones on the other sheet. They are in the sheets' blank edges, never on the page. A line at
+// overlapping so there is something to glue. Every sheet keeps a blank edge, since printers can't print to it. Dashed
+// lines say where to cut, and in what order; registration marks (a cross in a circle) say where two sheets meet. The marks
+// are in the sheets' blank edges, and each is past a dashed line: once every line is cut, none is left (Randal, 2 Jan
+// 2027). A line at
 // the foot says which piece it is. Nothing is saved: the page's settings and its text stay as they
 // are. tilePlan is pure; tileSheets works on the elements it is given, its sizes set through the CSSOM, never a style
 // attribute (a strict Content Security Policy refuses those).
@@ -72,15 +73,26 @@ export function pieceMarks({ row, column, width, height }, plan) {
   return marks;
 }
 
-/** What a sheet says at its foot. */
-export function pieceWords({ row, column }, { across, down }, page, pages) {
-  // Rows are joined first: a sheet's top edge carries the marks that join it to its neighbor, until it is cut off.
-  // One line, short enough for the foot of an upright sheet.
-  const join = column && row ? 'Cut the left and join it there, marks matched. Then cut the row’s top and join it above.'
-    : column ? 'Cut the left and lay it over the sheet on its left, marks matched.'
-      : row ? (across > 1 ? 'Join this row first. Then cut its top and lay it over the row above, marks matched.' : 'Cut the top and lay it over the sheet above, marks matched.') : '';
-  return `${pages > 1 ? `Page ${page}, ` : ''}row ${row + 1} of ${down}, column ${column + 1} of ${across}.${join ? ' ' + join : ''}`;
+/**
+ * Where a sheet is cut: `at` is the line's place on the sheet, in millimeters. Each row is joined first (cut 1), then the
+ * rows (cut 2), and the page's own four sides come last, with all joined, since the marks for the joins are past them. So
+ * every mark is past a line that is cut after it was used. A side with no mark, under the next sheet, isn't cut.
+ * @returns {Array<{ side: 'left'|'top'|'right'|'bottom', at: number, step: number, words: string }>}
+ */
+export function pieceCuts({ row, column, width, height }, { edge, across, down }) {
+  const rows = across > 1 ? 2 : 1, last = (across > 1) + (down > 1) + 1;
+  const end = { step: last, words: `Cut ${last}, with ${last > 1 ? 'all the sheets joined' : 'nothing to join'}` };
+  const row2 = `Cut ${rows}${across > 1 ? ', with the row joined' : ''}`;
+  return [
+    { side: 'left', at: edge, ...(column ? { step: 1, words: 'Cut 1, then lay this sheet over the one on its left' } : end) },
+    { side: 'top', at: edge, ...(row ? { step: rows, words: `${row2}, then lay ${across > 1 ? 'it over the row above' : 'this sheet over the one above'}` } : end) },
+    column + 1 === across && { side: 'right', at: edge + width, ...end },
+    { side: 'bottom', at: edge + height, ...(row + 1 < down ? { step: rows, words: row2 } : end) }
+  ].filter(Boolean);
 }
+
+/** What a sheet says at its foot. */
+export const pieceWords = ({ row, column }, { across, down }, page, pages) => `${pages > 1 ? `Page ${page}, ` : ''}row ${row + 1} of ${down}, column ${column + 1} of ${across}`;
 
 /**
  * The sheets' rules, after the pages' own (sheetCSS and the print frame's). `contain: strict` keeps each piece in one: a
@@ -91,12 +103,10 @@ export const tilesCSS = plan => `
 .di-sheets > .di-sheet.di-tile { width: ${plan.width}mm; height: ${plan.height}mm; }
 .di-tile-window { position: absolute; left: ${plan.edge}mm; top: ${plan.edge}mm; overflow: hidden; contain: strict; }
 .di-tile-window > .di-sheet { position: absolute; box-shadow: none; break-after: auto !important; page-break-after: auto !important; }
-.di-tile-cut { position: absolute; border: 0 dashed #000; }
-.di-tile-cut-left { left: calc(${plan.edge}mm - .5px); top: 0; bottom: 0; border-left-width: 1px; }
-.di-tile-cut-top { top: calc(${plan.edge}mm - .5px); left: 0; right: 0; border-top-width: 1px; }
-.di-tile-mark { position: absolute; width: ${MARK}mm; height: ${MARK}mm; overflow: visible; }
+.di-tile-guide { position: absolute; left: 0; top: 0; width: ${plan.width}mm; height: ${plan.height}mm; }
+.di-tile-cut { stroke: #000; stroke-width: .2; stroke-dasharray: 2.4 1.6; }
 .di-tile-mark * { fill: none; stroke: #000; stroke-width: .2; }
-.di-tile-words { position: absolute; left: ${plan.edge + MARK}mm; right: ${plan.edge + plan.overlap + MARK}mm; bottom: ${plan.edge - 5}mm; margin: 0; font: 7pt/1.2 system-ui, sans-serif; color: #000; white-space: nowrap; overflow: hidden; }
+.di-tile-guide text { font: 2.1px system-ui, sans-serif; fill: #000; }
 @media print { .di-sheets > .di-sheet.di-tile { height: calc(${plan.height}mm - 1px); } }`;
 
 /**
@@ -108,12 +118,23 @@ export const tilesCSS = plan => `
  */
 export function tileSheets(into, setup, { paper, overlap }) {
   const doc = into.ownerDocument, pages = [...into.children], plan = tilePlan(setup, paper, { overlap }), mm = n => `${Math.round(n * 1000) / 1000}mm`;
-  const make = (cls, place = {}, text = '') => { const d = doc.createElement('div'); d.className = cls; for (const [k, v] of Object.entries(place)) d.style.setProperty(k, mm(v)); if (text) d.textContent = text; return d; };
-  const mark = ({ x, y }) => {
-    const svg = doc.createElementNS(SVG, 'svg'), put = (name, at) => { const n = doc.createElementNS(SVG, name); for (const [k, v] of Object.entries(at)) n.setAttribute(k, String(v)); svg.append(n); };
-    svg.setAttribute('class', 'di-tile-mark'); svg.setAttribute('viewBox', `${-MARK / 2} ${-MARK / 2} ${MARK} ${MARK}`); svg.setAttribute('aria-hidden', 'true');
-    put('circle', { cx: 0, cy: 0, r: 1.8 }); put('path', { d: `M${-MARK / 2} 0H${MARK / 2}M0 ${-MARK / 2}V${MARK / 2}` });
-    svg.style.setProperty('left', mm(x - MARK / 2)); svg.style.setProperty('top', mm(y - MARK / 2));
+  const make = (cls, place = {}) => { const d = doc.createElement('div'); d.className = cls; for (const [k, v] of Object.entries(place)) d.style.setProperty(k, mm(v)); return d; };
+  // The lines, the marks, and their words: one drawing over the sheet, in millimeters.
+  const guide = (piece, own, words) => {
+    const add = (to, name, at, text = '') => { const n = doc.createElementNS(SVG, name); for (const [k, v] of Object.entries(at)) n.setAttribute(k, String(v)); if (text) n.textContent = text; to.append(n); return n; };
+    const svg = doc.createElementNS(SVG, 'svg'), W = own.width, H = own.height, by = own.edge + MARK;
+    svg.setAttribute('class', 'di-tile-guide'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('aria-hidden', 'true');
+    for (const { side, at, step, words: says } of pieceCuts(piece, own)) {
+      const up = side === 'left' || side === 'right', out = side === 'left' ? at - 2.9 : side === 'right' || side === 'top' ? at + (up ? 1.3 : -1.3) : at + 2.9;
+      const line = at + (side === 'left' || side === 'top' ? -0.1 : 0.1);   // just outside the cut: none of its ink stays on the page
+      add(svg, 'line', { class: 'di-tile-cut', 'data-side': side, 'data-step': step, ...(up ? { x1: line, x2: line, y1: 0, y2: H } : { x1: 0, x2: W, y1: line, y2: line }) });
+      add(svg, 'text', up ? { transform: `translate(${out} ${by}) rotate(90)` } : { x: by, y: out }, says);
+    }
+    for (const { x, y } of pieceMarks(piece, own)) {
+      const g = add(svg, 'g', { class: 'di-tile-mark' }), r = MARK / 2;
+      add(g, 'circle', { cx: x, cy: y, r: 1.8 }); add(g, 'path', { d: `M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}` });
+    }
+    add(svg, 'text', { class: 'di-tile-words', x: by, y: H - 4.4 }, words);
     return svg;
   };
   let count = 0;
@@ -126,10 +147,7 @@ export function tileSheets(into, setup, { paper, overlap }) {
       view.append(copy);
       const sheet = make('di-sheet di-tile');
       sheet.append(view);
-      if (piece.column) sheet.append(make('di-tile-cut di-tile-cut-left'));
-      if (piece.row) sheet.append(make('di-tile-cut di-tile-cut-top'));
-      for (const at of pieceMarks(piece, own)) sheet.append(mark(at));
-      sheet.append(make('di-tile-words', {}, pieceWords(piece, own, i + 1, pages.length)));
+      sheet.append(guide(piece, own, pieceWords(piece, own, i + 1, pages.length)));
       return sheet;
     });
     count += sheets.length;
@@ -173,7 +191,7 @@ export function askTiles({ el, root, setup, pages = null, locale = '', webkit = 
   const go = el('button', { type: 'submit', class: 'di-primary di-tiles-go', text: 'Print…' }), cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
   const dialog = el('dialog', { class: 'di-dialog di-ask di-break-dialog di-tiles', 'aria-labelledby': `di-tiles-${n}-title` }, [
     el('form', { method: 'dialog' }, [el('h2', { id: `di-tiles-${n}-title`, text: 'Print across sheets' }),
-      el('p', { class: 'hint', text: `Each ${setup.size} page is printed in pieces, to be cut and joined. Round marks outside the page show where the sheets meet.` }),
+      el('p', { class: 'hint', text: `Each ${setup.size} page is printed in pieces, to be joined. Cut the dashed lines in the order they are numbered: round marks show where the sheets meet, and the last cuts take them off.` }),
       el('div', { class: 'di-break-row' }, [paper.node, overlap.node]), el('div', { class: 'di-tiles-shown' }, [picture, says]), note,
       el('div', { class: 'di-actions' }, [el('span', { class: 'di-spacer' }), cancel, go])])]);
   function draw() {

@@ -48,9 +48,18 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
         for (let t = w.nextNode(); t; t = w.nextNode()) for (const m of t.data.matchAll(/\S/g)) { g.setStart(t, m.index); g.setEnd(t, m.index + 1); const b = g.getClientRects()[0]; if (!b?.width) continue; const id = key + ':' + k++; if (b.left >= view.left - .5 && b.right <= view.right + .5 && b.top >= view.top - .5 && b.bottom <= view.bottom + .5) seen.set(id, (seen.get(id) || 0) + 1); else if (!seen.has(id)) seen.set(id, 0); }
       }
       const at = s => { const o = s.getBoundingClientRect(), c = s.querySelector('.di-tile-window > .di-sheet').getBoundingClientRect(), v = s.querySelector('.di-tile-window').getBoundingClientRect(); return { x: (v.left - c.left) / mm, y: (v.top - c.top) / mm, edge: (v.left - o.left) / mm, w: o.width / mm, page: c.width / mm, right: (v.right - c.left) / mm, marks: [...s.querySelectorAll('.di-tile-mark')].map(t => { const b = t.getBoundingClientRect(); return [(b.left + b.width / 2 - c.left) / mm, (b.top + b.height / 2 - c.top) / mm, b.width / mm]; }) }; };
-      return { clipped: sheets.filter(s => { const w = s.querySelector('.di-tile-words'); return w.scrollWidth > w.clientWidth; }).length, whole: sheets.every(s => /strict|size/.test(getComputedStyle(s.querySelector('.di-tile-window')).contain)), n: sheets.length, pages: new Set(sheets.map(s => s.querySelector('.di-sheet').dataset.page)).size, missing: [...seen.values()].filter(v => !v).length, chars: seen.size, at: sheets.slice(0, 4).map(at), words: sheets.slice(0, 4).map(s => s.querySelector('.di-tile-words').textContent), cuts: sheets.slice(0, 4).map(s => s.querySelectorAll('.di-tile-cut').length) };
+      const left = s => {
+        const o = s.getBoundingClientRect(), keep = { l: o.left, t: o.top, r: o.right, b: o.bottom };
+        for (const c of s.querySelectorAll('.di-tile-cut')) { const b = c.getBoundingClientRect(); keep[c.dataset.side[0]] = /left|right/.test(c.dataset.side) ? b.left + b.width / 2 : b.top + b.height / 2; }
+        return [...s.querySelectorAll('.di-tile-mark, .di-tile-guide text')].map(x => x.getBoundingClientRect()).filter(b => b.right > keep.l + .5 && b.left < keep.r - .5 && b.bottom > keep.t + .5 && b.top < keep.b - .5).length;
+      };
+      // How far any dashed line's ink reaches onto the piece it is cut from.
+      const ink = Math.max(...sheets.flatMap(s => { const v = s.querySelector('.di-tile-window').getBoundingClientRect(); return [...s.querySelectorAll('.di-tile-cut')].map(c => { const b = c.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, half = parseFloat(getComputedStyle(c).strokeWidth) / 2; return half + { left: (x - v.left) / mm, top: (y - v.top) / mm, right: (v.right - x) / mm, bottom: (v.bottom - y) / mm }[c.dataset.side]; }); }));
+      return { ink, left: sheets.map(left), clipped: sheets.filter(s => { const o = s.getBoundingClientRect(); return [...s.querySelectorAll('.di-tile-guide text')].some(t => { const b = t.getBoundingClientRect(); return b.left < o.left || b.right > o.right || b.top < o.top || b.bottom > o.bottom; }); }).length, whole: sheets.every(s => /strict|size/.test(getComputedStyle(s.querySelector('.di-tile-window')).contain)), n: sheets.length, pages: new Set(sheets.map(s => s.querySelector('.di-sheet').dataset.page)).size, missing: [...seen.values()].filter(v => !v).length, chars: seen.size, at: sheets.slice(0, 4).map(at), words: sheets.slice(0, 4).map(s => s.querySelector('.di-tile-words').textContent), cuts: sheets.slice(0, 4).map(s => s.querySelectorAll('.di-tile-cut').length) };
     });
-    assert.equal(r.clipped, 0, 'the words at the foot are whole');
+    assert.equal(r.clipped, 0, 'the words beside the lines are whole');
+    assert.ok(r.ink < 0.05, `ink of a dashed line left inside its cut: ${r.ink} mm`);
+    assert.ok(r.left.every(n => n === 0), `marks or words left once every line is cut: ${r.left}`);
     assert.ok(r.whole, 'each piece laid out in one, or paper moves the page’s last lines off its foot');
     assert.equal(r.n, r.pages * 4); assert.ok(r.chars > 3000); assert.equal(r.missing, 0, `${r.missing} characters whole on no sheet`);
     const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.5, `${what}: ${a}, not ${b}`);
@@ -58,12 +67,13 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
     // Registration marks: sheets 1 and 2 share two, drawn at the same places on the page, on the line where 2 is cut.
     const shared = r.at[0].marks.filter(a => r.at[1].marks.some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.1));
     assert.equal(shared.length, 2, JSON.stringify(r.at.map(x => x.marks))); for (const m of shared) { near(m[0], r.at[1].x, 'on the cut line'); near(m[2], 5.5, 'its size'); assert.ok(m[1] < 0 || m[1] > 200, 'off the page'); }
-    assert.deepEqual(r.cuts, [0, 1, 1, 2]); assert.match(r.words[3], /row 2 of 2, column 2 of 2\. Cut the left .*Then cut the row’s top and join it above\.$/);
+    assert.deepEqual(r.cuts, [3, 4, 3, 4]); assert.match(r.words[3], /^(Page 1, )?row 2 of 2, column 2 of 2$/);
   });
   if (KIND === 'chromium') await check('Printed: one Letter page for each sheet', async () => {
     const html = await page.evaluate(() => { const d = document.querySelector('.di-print-frame').contentDocument; return `<!DOCTYPE html><html><head><style>${[...d.adoptedStyleSheets[0].cssRules].map(r => r.cssText).join('\n')}</style></head><body>${d.querySelector('.di-sheets').outerHTML}</body></html>`; });
     const own = await (await browser.newContext()).newPage(); await own.setContent(html);
     const n = await own.locator('.di-sheets > .di-tile').count(), pdf = (await own.pdf({ preferCSSPageSize: true })).toString('latin1');
+    if (SHOTS) require('node:fs').writeFileSync(path.join(SHOTS, 'tiles.html'), html);
     if (SHOTS) await own.pdf({ path: path.join(SHOTS, 'tiles.pdf'), preferCSSPageSize: true });
     const boxes = pdf.match(/\/MediaBox \[[^\]]*\]/g); assert.equal(boxes.length, n); assert.ok(boxes.every(b => /\[0 0 61[12](\.\d+)? 79[12](\.\d+)?\]/.test(b)), boxes[0]);
   });

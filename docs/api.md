@@ -788,7 +788,8 @@ preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a styl
 One large page on several sheets, to be joined (File → Print across sheets…). `tilePlan(page, paper, { overlap, edge, lying })`
 (pure: how the sheets lie, how many across and down, and each piece's place and size, in millimeters; `fits` when one sheet
 is enough), `largerThanUsual(setup, locale)`, `pieceWords(piece, plan, page, pages)` (a sheet's foot), `pieceMarks(piece, plan)`
-(its registration marks' centers, in millimeters), `tilesCSS(plan)`,
+(its registration marks' centers, in millimeters), `pieceCuts(piece, plan)` (its cut lines, each `{ side, at, step, words }`,
+`step` being its place in the order), `tilesCSS(plan)`,
 `tileSheets(into, setup, { paper, overlap })` (the drawn pages on their sheets; returns how many), `askTiles(o)` (the dialog:
 `{ paper, overlap }` or `null`), `TILE_PAPERS`, `TILE_EDGE` (the blank edge, 10 mm), and `MOST_TILES` (400).
 

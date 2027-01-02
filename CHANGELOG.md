@@ -4,9 +4,9 @@
 
 - **Print across sheets…: one large page on several sheets of everyday paper, to be joined** (Randal, 1 Jan 2027). It is in
   the File menu where a page is larger than Letter or A4, such as 11 × 13 inches. Choose the sheets and the overlap; a
-  small drawing shows the pieces, and the dialog says how many sheets it takes. Each sheet has a dashed line to cut along,
-  registration marks that meet on the sheets that join (outside the page, so none are left on it), and its row and column
-  at the foot. Nothing is saved in the page. Tests:
+  small drawing shows the pieces, and the dialog says how many sheets it takes. Each sheet has a dashed line at
+  every cut, numbered in order, registration marks that meet on the sheets that join (past the cuts, so none are left at
+  the end), and its row and column at the foot. Nothing is saved in the page. Tests:
   `tiles.test.js`, `print-sheets.check.cjs`.
 - **A paper size or margin typed without its unit takes yours** (Randal, 2 Jan 2027): `11` is 11in in the US, and `28` is
   28cm elsewhere. The box says so as you type, and the unit is always written. Tests: `pages.test.js`, `pages.check.cjs`.

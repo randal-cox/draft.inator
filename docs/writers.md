@@ -610,9 +610,14 @@ section that starts on the same page can't turn: under **The section starts**, c
 break goes back to the document's own way.
 
 If your page is larger than your printer's paper, choose **File → Print across sheets…**. It prints each page in pieces on
-Letter, A4, or Legal, at full size. Cut each sheet along its dashed lines, and lay it over the sheet on its left or above,
-so that its round marks meet the ones underneath. Join each row first, then lay the rows over
-one another. The marks are outside the page, so none are left on it. The line at the foot of each sheet says which piece it is.
+Letter, A4, or Legal, at full size. Every dashed line is a cut, and the words beside it say when to make it:
+
+1. **Cut 1** is the left side of each sheet but the first in its row. Lay the sheet over the one on its left, so that the
+   round marks meet, and join them.
+2. **Cut 2** is between the rows. Lay each row over the one above, round marks matched, and join them.
+3. **Cut 3** is the page's own four sides, with all the sheets joined. No round marks are left.
+
+If the page has only one row or one column, there is one cut fewer. The words at the foot of each sheet say which piece it is.
 
 Chrome, Edge, and Firefox take the paper from the page when you print. Safari doesn't, so there:
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tilePlan, largerThanUsual, pieceWords, pieceMarks, tilesCSS, TILE_PAPERS } from '../src/editor/tiles.js';
+import { tilePlan, largerThanUsual, pieceWords, pieceMarks, pieceCuts, tilesCSS, TILE_PAPERS } from '../src/editor/tiles.js';
 import { PAPER, pageSetup } from '../src/editor/print.js';
 
 test('a large page on sheets: every bit of it on a sheet, pieces overlapping, and the way that takes fewer', () => {
@@ -24,10 +24,11 @@ test('which pages are offered it, and what each sheet says', () => {
   assert.equal(largerThanUsual(setup({ size: 'legal' }, 'en-US'), 'en-US'), true);
   assert.equal(largerThanUsual(setup({ size: 'custom', width: '11in', height: '13in' }, 'de-DE'), 'de-DE'), true);
   const grid = { across: 2, down: 2 };
-  assert.equal(pieceWords({ row: 0, column: 0 }, grid, 1, 1), 'row 1 of 2, column 1 of 2.');
-  assert.equal(pieceWords({ row: 0, column: 1 }, grid, 3, 4), 'Page 3, row 1 of 2, column 2 of 2. Cut the left and lay it over the sheet on its left, marks matched.');
-  assert.match(pieceWords({ row: 1, column: 0 }, grid, 1, 1), /Join this row first\. Then cut its top/);
-  assert.match(pieceWords({ row: 1, column: 0 }, { across: 1, down: 2 }, 1, 1), /Cut the top and lay it over the sheet above/);
+  assert.equal(pieceWords({ row: 0, column: 0 }, grid, 1, 1), 'row 1 of 2, column 1 of 2');
+  assert.equal(pieceWords({ row: 0, column: 1 }, grid, 3, 4), 'Page 3, row 1 of 2, column 2 of 2');
+  const cuts = (row, column, g) => pieceCuts({ row, column, width: 100, height: 200 }, { edge: 10, ...g }).map(c => `${c.side} ${c.step}`).join(', ');
+  assert.equal(cuts(0, 0, grid), 'left 3, top 3, bottom 2'); assert.equal(cuts(1, 1, grid), 'left 1, top 2, right 3, bottom 3');
+  assert.equal(cuts(1, 0, { across: 1, down: 2 }), 'left 2, top 1, right 2, bottom 2'); assert.equal(cuts(0, 1, { across: 2, down: 1 }), 'left 1, top 2, right 2, bottom 2');
   assert.match(tilesCSS(tilePlan({ width: '11in', height: '13in' }, 'letter')), /@page \{ size: 215\.9mm 279\.4mm; margin: 0; \}[\s\S]*contain: strict/);
 });
 
@@ -46,6 +47,24 @@ test('registration marks: the same places on the page for two sheets that join, 
     for (let r = 1; r < plan.down; r++) {
       const row = n => plan.pieces.filter(p => p.row === n).flatMap(onPage), both = row(r - 1).filter(k => row(r).includes(k));
       assert.equal(both.length, 2, 'two rows share the two at their ends');
+    }
+  }
+});
+
+test('once every dashed line is cut, no registration mark is left, and each is cut off only after it was used', () => {
+  for (const [width, height, paper] of [['11in', '13in', 'letter'], ['594mm', '841mm', 'a4'], ['11in', '13in', 'legal'], ['8.5in', '14in', 'letter']]) for (const overlap of [5, 12.7, 25.4]) {
+    const plan = tilePlan({ width, height }, paper, { overlap });
+    for (const p of plan.pieces) {
+      const cuts = pieceCuts(p, plan), at = side => cuts.find(c => c.side === side);
+      const past = (m, half) => cuts.filter(c => ({ left: m.x + half <= c.at, top: m.y + half <= c.at, right: m.x - half >= c.at, bottom: m.y - half >= c.at })[c.side]);
+      for (const m of pieceMarks(p, plan)) {
+        const gone = past(m, 2.75);
+        assert.ok(gone.length, `${width} on ${paper}: the whole mark at ${m.x}, ${m.y} is past a line`);
+        // A mark at a seam between columns (cut 1) goes at cut 2 or later; one between rows, at the last.
+        const seam = m.y < plan.edge || m.y > plan.edge + p.height ? 1 : plan.across > 1 ? 2 : 1;
+        assert.ok(Math.min(...gone.map(c => c.step)) > seam, 'not before its join');
+      }
+      for (const [side, last] of [['left', !p.column], ['top', !p.row], ['right', p.column + 1 === plan.across], ['bottom', p.row + 1 === plan.down]]) if (last) assert.ok(at(side), 'every side of the page is cut');
     }
   }
 });
