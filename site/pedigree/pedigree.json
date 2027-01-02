@@ -6,7 +6,7 @@
     {
       "name": "doc.inator",
       "icon": "doc-inator.svg",
-      "href": "https://github.com/randal-cox/doc.inator",
+      "href": "https://github.com/evilgeniusofevil/doc.inator",
       "what": "A workspace for research documents, citations, and figures. Its documents open in draft.inator’s editor."
     }
   ],
@@ -47,7 +47,7 @@
     },
     {
       "name": "cite.inator",
-      "href": "https://randal-cox.github.io/cite.inator/",
+      "href": "https://evilgeniusofevil.github.io/cite.inator/",
       "by": "Randal Cox and others",
       "version": "Version 0.6.3",
       "license": "MIT",

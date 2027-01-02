@@ -202,7 +202,7 @@ function openList() {
 const blank = bodyOnly ? '' : '---\ntitle: Untitled\n---\n\n';
 
 // Versions and recovery copies are kept in this browser for this site. On GitHub Pages the site is the account's whole
-// origin (randal-cox.github.io), which every Pages project of the account shares and can read: said once, until the
+// origin (evilgeniusofevil.github.io), which every Pages project of the account shares and can read: said once, until the
 // writer chooses OK. ?pagesnote=1 shows it anywhere (to try it locally).
 const versionsOn = new URLSearchParams(location.search).get('versions') !== 'off';
 function pagesNote() {

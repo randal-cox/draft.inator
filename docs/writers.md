@@ -1,7 +1,7 @@
 # The writer's guide
 
 For anyone writing in draft.inator's editor, on a site that has it or in the
-[live demo](https://randal-cox.github.io/draft.inator/demo/editor/), where nothing you do is sent anywhere. You don't
+[live demo](https://evilgeniusofevil.github.io/draft.inator/demo/editor/), where nothing you do is sent anywhere. You don't
 need to know any markup: every block has a form. The last part covers the Cite and Figure blocks inside
 [Sveltia CMS](#in-sveltia-cms).
 
@@ -781,7 +781,7 @@ paste, Restore).
   (keep them as a version; **Discard** where the site keeps no versions).
 
 Versions kept in your browser stay in that browser only: clearing the site's data removes them, and anyone using the
-same browser can see them. On the demo, versions are kept for the whole of `randal-cox.github.io`, which every GitHub
+same browser can see them. On the demo, versions are kept for the whole of `evilgeniusofevil.github.io`, which every GitHub
 Pages project of that account shares and can read: don't keep confidential writing there.
 
 ### Done, and discarding your changes
@@ -948,7 +948,7 @@ On sites that edit pages in Sveltia CMS, **Citation** and **Figure** are offered
 forms are the same as above: insert a **Citation** block and choose the work, page, words before it, how it reads,
 and topics; insert a **Figure** block from the Insert menu and give it an image, alt text, caption, credit, license,
 source, and placement. Sveltia shows the citation as it will read, and the page's file holds the same marker.
-Try it in the [demo in Sveltia CMS](https://randal-cox.github.io/draft.inator/demo/sveltia/).
+Try it in the [demo in Sveltia CMS](https://evilgeniusofevil.github.io/draft.inator/demo/sveltia/).
 
 ![The Cite block demo: the page's text with its citations on the left, and one citation open in the form on the right](images/cite-demo.png)
 

@@ -55,7 +55,7 @@ Randal's rule for draft.inator and the apps that embed it:
 
 ## Asking for changes
 
-GitHub issues in [randal-cox/draft.inator](https://github.com/randal-cox/draft.inator/issues), one request per issue.
+GitHub issues in [evilgeniusofevil/draft.inator](https://github.com/evilgeniusofevil/draft.inator/issues), one request per issue.
 
 | From | Label | Notes |
 |---|---|---|

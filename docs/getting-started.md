@@ -1,7 +1,7 @@
 # Getting started: add draft.inator to a site
 
 For whoever looks after a site's build. By the end, writers have a **Citation** block in the editor and a pull-request
-check keeps citations tidy. Try the [demos](https://randal-cox.github.io/draft.inator/demo/) first if
+check keeps citations tidy. Try the [demos](https://evilgeniusofevil.github.io/draft.inator/demo/) first if
 you'd like to see what you're adding.
 
 ## What you need
@@ -9,7 +9,7 @@ you'd like to see what you're adding.
 - A site whose pages live in a git repository, edited with [Sveltia CMS](https://github.com/sveltia/sveltia-cms)
   (its `/admin/` page).
 - cite.inator in the site's build, with a cache of the works writers cite (`citations.json`). See its
-  [integration guide](https://github.com/randal-cox/cite.inator/blob/main/docs/integration.md).
+  [integration guide](https://github.com/evilgeniusofevil/cite.inator/blob/main/docs/integration.md).
 - Node 22 wherever the build runs, for draft.inator's tools.
 
 ## 1. Get draft.inator
@@ -18,7 +18,7 @@ Take a tagged release, so the site only changes when you choose. Either copy the
 korazonresearch.org does), or install it from git:
 
 ```sh
-npm install --save-dev github:randal-cox/draft.inator#v0.2.0
+npm install --save-dev github:evilgeniusofevil/draft.inator#v0.2.0
 ```
 
 (The build tools arrive in 0.2.0; 0.1.0 has the block only.) Nothing else is installed with it: draft.inator has no

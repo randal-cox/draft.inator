@@ -279,7 +279,7 @@ Pitfalls of browser storage, said in the panel ("Kept in this browser only"):
   **Export** (the selected versions, or all) and **Import** (a file chosen or dropped on the button): Import skips
   versions already here (by id, idempotency key, or the same time and text), keeps fields it doesn't know, asks first
   only for a file from another document, never replaces a version, and Undo takes it back.
-- **Same origin, same storage.** Every page on an origin can read it. The demo lives on `randal-cox.github.io`,
+- **Same origin, same storage.** Every page on an origin can read it. The demo lives on `evilgeniusofevil.github.io`,
   which all of Randal's GitHub Pages projects share, so the demo says not to keep confidential writing there.
   **Built:** the demo says so once on `*.github.io`, until the writer chooses OK (`?pagesnote=1` shows it anywhere).
 - **Two tabs, one document.** They'd overwrite each other's recovery copy. Each tab keys its recovery copy by a tab id,
