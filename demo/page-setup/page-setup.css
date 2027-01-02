@@ -1,0 +1,7 @@
+body { font: 1rem/1.5 system-ui, sans-serif; margin: 2rem; color: #1d1b18; background: #fff; }
+pre { padding: 1rem; background: #f4f2ee; overflow: auto; }
+dialog { width: min(52rem, calc(100vw - 2rem)); box-sizing: border-box; max-height: calc(100vh - 2rem); border: 1px solid #bbb; border-radius: 8px; padding: 1.25rem; color: inherit; background: #fff; }
+dialog h2 { margin: 0 0 1rem; }
+.buttons { display: flex; gap: .5rem; justify-content: flex-end; margin: 1rem 0 0; }
+button { font: inherit; padding: .35rem .9rem; }
+button[aria-disabled="true"] { opacity: .5; }

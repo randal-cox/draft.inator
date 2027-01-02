@@ -39,11 +39,16 @@ const SHORT = { 'header.left': 'UL', 'header.center': 'UC', 'header.right': 'UR'
  * @param {(values: Record<string, any>) => void} [o.change]  Set several settings at once, by path.
  * @param {(path: string) => void} [o.editInText]  Go to, or write, this section's block for a slot (the dialog closes).
  * @param {(message: string) => void} [o.announce]
+ * @param {Array<{ id: string, label: string, hint: string }>} [o.tokens]  The tokens offered for a slot (default TOKENS).
+ * @param {(settings: object) => { header: object, footer: object }} [o.reads]  How each slot reads on an ordinary page
+ *   (`{ header: { left, center, right }, footer: … }`), for an app with tokens of its own (default slotTexts, pages.js).
+ * @param {string} [o.intro]  The line above it all; '' for none.
  * @returns {{ element: HTMLElement, disclosures: HTMLDetailsElement[], update: (settings: object) => void,
  *   focusSlot: (path: string) => void, select: (path: string|null) => void, selected: () => string|null }}
  *   Paths are settings' paths ('page.header.right').
  */
-export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample = () => ({}), setupFor = null, editInText = null, change = () => {}, announce = () => {} }) {
+export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample = () => ({}), setupFor = null, editInText = null, change = () => {}, announce = () => {},
+  tokens: TOKEN_LIST = TOKENS, reads: readsAs = null, intro = 'For Pages layout and printing: the paper, and what each page carries in its margins.' }) {
   const control = path => rows.get(path)?.control;
   let selected = null, lastSettings = null;
 
@@ -73,7 +78,7 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
   const editTitle = el('h4', { class: 'di-slot-edit-title', id: id + '-slot-title' });
   const slotRows = el('div', { class: 'di-slot-rows' }, SLOTS.map(s => { const r = rowEls.get('page.' + s.path); if (r) { r.classList.add('di-slot-row'); r.hidden = true; } return r; }).filter(Boolean));
   const tokenHint = el('p', { class: 'di-hint', id: id + '-tokens-hint', text: 'Tokens, put in at the cursor:' });
-  const tokens = el('div', { class: 'di-page-tokens', role: 'group', 'aria-labelledby': tokenHint.id }, TOKENS.map(t => {
+  const tokens = el('div', { class: 'di-page-tokens', role: 'group', 'aria-labelledby': tokenHint.id }, TOKEN_LIST.map(t => {
     const b = el('button', { type: 'button', class: 'di-token', text: `{${t.id}}`, title: `${t.label}: ${t.hint}`, 'aria-label': `Insert {${t.id}}, ${t.label.toLowerCase()}`, disabled: !readable });
     b.addEventListener('mousedown', e => e.preventDefault());   // a click leaves the cursor in the slot's text
     b.addEventListener('click', () => {
@@ -165,9 +170,9 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
   }
 
   const element = el('div', { class: 'di-doc-page' }, [
-    el('p', { class: 'di-hint', text: 'For Pages layout and printing: the paper, and what each page carries in its margins.' }),
+    intro ? el('p', { class: 'di-hint', text: intro }) : null,
     el('div', { class: 'di-page-paper' }, [rowEls.get('page.size'), sideRows, rowEls.get('page.orientation'), paperNote].filter(Boolean)), el('h4', { class: 'di-page-subhead', text: 'Headers, footers, and margins' }), split,
-    rowEls.get('page.first_page'), rowEls.get('page.section_first_page'), numbering].filter(Boolean));
+    rowEls.get('page.first_page'), rowEls.get('page.section_first_page'), numberPaths.some(p => rowEls.get(p)) ? numbering : null].filter(Boolean));
 
   const labelOf = path => SLOTS.find(s => 'page.' + s.path === path)?.label || '';
   function select(path) {
@@ -193,7 +198,7 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     const numbers = pageNumbers(Array.from({ length: count }, () => 0), settings);
     // Page 2 as it is drawn, where it is (`second`); else the first section stands for it.
     const title = (sections[s.second?.section] || sections[0])?.title || '';
-    const shown = slotTexts(1, { ...numbers[1], section: 0, heading: s.second?.heading ?? title }, { ...s, sections: [{ title, slots: {} }] }, settings);
+    const shown = readsAs ? readsAs(settings) : slotTexts(1, { ...numbers[1], section: 0, heading: s.second?.heading ?? title }, { ...s, sections: [{ title, slots: {} }] }, settings);
     for (const x of SLOTS) {
       const b = buttons.get(x.path), text = shown[x.row][x.col];
       b.querySelector('.di-mini-text').textContent = text;
