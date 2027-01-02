@@ -38,6 +38,8 @@ import { ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, clampZoom, readZoom, zoomStep, zoomScale
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
 import { paginate, sheetCSS, partAt } from './paginate.js';
+import { cleanMarkdown } from './markdown-export.js';
+import { askMarkdown } from './markdown-export-dialog.js';
 import { askTiles, tileSheets, tilePlan, tilesCSS, largerThanUsual } from './tiles.js';
 import { setPrintColumns, PRINT_COLUMNS_CSS } from './print-columns.js';
 import { readFrontMatter, writeFrontMatter } from './yaml.js';
@@ -931,7 +933,7 @@ export function mountEditor(root, options = {}) {
   const docName = o.storageKey || versionsKey;
   let thisTab = docName ? tabId() : null;
   // With access conditions, Markdown is the exact source (every passage); HTML and PDF are the preview control's copy.
-  const EXPORT_LABELS = { markdown: ACCESS_ON ? 'Markdown, the exact source (.md)' : 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
+  const EXPORT_LABELS = { markdown: ACCESS_ON ? 'Markdown, the exact source (.md)' : 'Markdown (.md)', 'plain-markdown': 'Markdown, plain…', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
   // Revert (revert.js): File → Revert to last save, and Revert to a named version ▸, whose items are drawn from the
   // store's named versions (refreshRevert, below); a host function is one item, Revert…, called instead.
   const revertItem = FILE.revert && mi('revert', FILE.revert === true ? 'Revert to last save' : 'Revert…', { extra: FILE.revert === true ? { disabled: true } : {} });
@@ -4192,6 +4194,21 @@ export function mountEditor(root, options = {}) {
       feed.flush();
       const note = await exportVersion();
       download(exportName({ slug: o.slug, title: docTitle() }, 'md'), markdownWithVersion(whole(), note), 'text/markdown;charset=utf-8');
+    },
+    // Ordinary Markdown, for the preview control's reader, after a dialog that lists what it can't hold.
+    'plain-markdown': async () => {
+      feed.flush();
+      let r;
+      try {
+        r = cleanMarkdown(whole(), { document: docSettings(), refNames: o.math?.refNames, citations: o.citations, components: { citation: cite }, works: window.DRAFT_WORKS,
+          citationKeyword: window.DRAFT_CITATION?.keyword || window.DRAFT_CITATION_KEYWORD, boxes: o.boxes, images: IMAGES, access: viewContext(), conditions: ACCESS, linesBefore: frontMatter.split('\n').length - 1 });
+      } catch (e) {
+        saved.textContent = `Plain Markdown not made, so nothing private gets out: ${e.message}`;
+        announce(saved.textContent);
+        return;
+      }
+      if (!await askMarkdown({ el, root, lost: r.lost, copy: hasAccess(source.value) ? viewValues() : '' })) return;
+      download(exportName({ slug: o.slug, title: docTitle() }, 'md').replace(/\.md$/, '-plain.md'), r.markdown, 'text/markdown;charset=utf-8');
     },
     html: async () => {
       feed.flush();

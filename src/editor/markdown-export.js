@@ -240,6 +240,8 @@ function writer() {
  * @param {Array|object} [options.images]  The host's images, for addresses such as `asset:abc`.
  * @param {object} [options.access]  The reader: a value or values per condition.
  * @param {object} [options.conditions]  The app's access conditions.
+ * @param {number} [options.linesBefore]  Lines at the top the writer doesn't see (front matter kept in fields), taken off
+ *   the line numbers in `where`.
  * @returns {{ markdown: string, lost: Array<{ kind: string, how: 'check'|'changed'|'left-out'|'kept', what: string,
  *   count: number, where?: string[] }>, problems: object[] }}  `where`: the tags, fields, or places, for the kinds that
  *   have them. `problems`: access passages left out because they can't be read, { line, column, code, message }, never
@@ -249,7 +251,7 @@ function writer() {
  */
 export function cleanMarkdown(text, options = {}) {
   const source = String(text ?? ''), crlf = /\r\n/.test(source), given = source.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
-  const losses = new Map();
+  const losses = new Map(), before = options.linesBefore || 0;
   const lose = (kind, { n = 1, where, detail } = {}) => {
     const l = losses.get(kind) || losses.set(kind, { n: 0, where: [], detail }).get(kind);
     l.n += n;
@@ -268,7 +270,7 @@ export function cleanMarkdown(text, options = {}) {
   for (let unclosed; (unclosed = htmlNotes(written).find(c => c.open));) {
     // It would hide every tag after it from the readers below (a comment's too), and the rest of the article from
     // whoever opens the file: written as the plain characters, so all that follows is read as usual.
-    lose('open-html-comment', { where: `line ${frontMatter.split('\n').length + written.slice(0, unclosed.start).split('\n').length - 1}` });
+    lose('open-html-comment', { where: `line ${frontMatter.split('\n').length - before + written.slice(0, unclosed.start).split('\n').length - 1}` });
     written = `${written.slice(0, unclosed.start)}\\${written.slice(unclosed.start)}`;
   }
   if (hasComments(written)) { const n = findComments(written).threads.length; if (n) lose('comment', { n }); }
@@ -279,7 +281,7 @@ export function cleanMarkdown(text, options = {}) {
   if (hasAccess(written)) {
     const n = findAccess(hasComments(written) ? stripComments(written) : written, host).items.filter(i => !i.bad).length;
     if (n) lose('access', { n });
-    for (const p of copy.problems) lose('access-problem', { where: p.line ? `line ${p.line}: ${p.message}` : p.message });
+    for (const p of copy.problems) lose('access-problem', { where: p.line ? `line ${p.line - before}: ${p.message}` : p.message });
   }
 
   // Numbers and places, as the preview has them.
