@@ -2,7 +2,14 @@
   "page": "site/built-with.html",
   "notices": "site/notices.txt",
   "say": "Draft.inator stands on other people’s work. Here is each project, what it does here, and its license.",
-  "descendants": [],
+  "descendants": [
+    {
+      "name": "doc.inator",
+      "icon": "doc-inator.svg",
+      "href": "https://github.com/randal-cox/doc.inator",
+      "what": "A workspace for research documents, citations, and figures. Its documents open in draft.inator’s editor."
+    }
+  ],
   "ancestors": [
     {
       "name": "CodeMirror",
