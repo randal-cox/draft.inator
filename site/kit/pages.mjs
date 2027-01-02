@@ -1,6 +1,7 @@
 // The pages, as text: the masthead and footer round a page's own words, How to cite, License, and Built with. Pure, so
 // it runs in Node (build.mjs) and in a browser (a page that lets you try the masthead). `site` is the project's
 // site.config.mjs; an address that starts with "@" starts at the site's root, until rooted() writes it.
+import { footerLinks } from './footer.mjs';
 export const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const OUT = /^(?:[a-z][a-z0-9+.-]*:|#)/i;
 const kitOf = site => site.kit || 'site/kit/';   // where the project keeps the kit
@@ -82,21 +83,22 @@ export function masthead(site) {
 ${m.items.map(i => `          <li><a href="${OUT.test(i.href) ? i.href : '@' + i.href}"><strong>${esc(i.label)}</strong><small>${esc(i.note)}</small></a></li>`).join('\n')}
         </ul>
       </details>` : `      ${link(m)}`);
+  const navigation = (site.nav || []).map(menu).join('\n');
+  const citation = site.cite ? `      <a class="cite-link" href="@${site.cite.page}"><img src="@${kitOf(site)}cite-mark.svg" alt="" width="36" height="36"><span>How to cite</span></a>` : '';
   return `  <header class="mast">
     <a class="skip" href="#main">Skip to content</a>
-    <a class="brand" href="@">
+    <a class="brand" href="${esc(site.home || '@')}">
       <img src="@${site.mark}" alt="" width="50" height="50">
       <span><strong>${esc(site.name)}</strong><small>${esc(site.tagline)}</small></span>
     </a>
-    <nav aria-label="Site">
-${site.nav.map(menu).join('\n')}
-      <a class="cite-link" href="@${site.cite.page}"><img src="@${kitOf(site)}cite-mark.svg" alt="" width="36" height="36"><span>How to cite</span></a>
-    </nav>
+${navigation || citation ? `    <nav aria-label="${esc(site.navLabel || 'Site')}">
+${navigation}${navigation && citation ? '\n' : ''}${citation}
+    </nav>` : ''}
   </header>`;
 }
 /** The footer alone. */
 export const footer = site => `  <footer class="foot">
-    <nav aria-label="About ${esc(site.name)}">${site.about.map(a => link(a)).join(' ')}</nav>
+    <nav aria-label="About ${esc(site.name)}">${footerLinks(site).map(a => link(a)).join(' ')}</nav>
 ${site.note ? `    <p>${site.note}</p>\n` : ''}  </footer>`;
 
 /** A whole page: the masthead, `page.body`, and the footer. */
