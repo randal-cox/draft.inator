@@ -225,8 +225,8 @@ never turns them. What CSS can't mend is said before printing, in WebKit only an
 (`print.render`, or `print: { pages: false }`). Otherwise a landscape page prints as drawn pages from every view there.
 
 **File → Print across sheets…** (`tiles.js`) is shown where a page is larger than the locale's everyday paper, and where the
-editor prints its own drawn pages. It lays each page over several sheets at full size, overlapping, with cut lines, ticks,
-and each piece's place at its foot. The choice is made each time and never saved.
+editor prints its own drawn pages. It lays each page over several sheets at full size, overlapping, with cut lines, registration
+marks in the sheets' blank edges, and each piece's place at its foot. The choice is made each time and never saved.
 
 What prints, and how:
 

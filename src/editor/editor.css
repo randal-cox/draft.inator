@@ -335,6 +335,10 @@
 .di-doc-dialog .di-doc-note { margin: 0; font-size: .8rem; color: var(--di-warn-ink); background: var(--di-warn-bg); border-left: 3px solid var(--di-warn-line); padding: .25rem .5rem; border-radius: 4px; }
 .di-doc-dialog .di-doc-warn { margin: 0; color: var(--di-warn-ink); background: var(--di-warn-bg); border: 1px solid var(--di-warn-line); padding: .5rem .7rem; border-radius: 6px; font-size: .88rem; }
 .di-editor .di-doc-dialog [aria-invalid="true"] { border-color: var(--di-error); }
+.di-editor dialog.di-doc-dialog input[type=text][aria-invalid="true"] { border-color: var(--di-error); box-shadow: 0 0 0 1px var(--di-error); }
+.di-doc-dialog .di-doc-unit { margin: .25rem 0 0; }
+.di-doc-dialog :is([data-path="page.width"], [data-path="page.height"]) { align-content: start; align-self: start; }
+.di-doc-dialog .di-doc-unit:empty { display: none; }
 .di-doc-dialog .di-doc-check { display: flex; gap: .45rem; align-items: center; font-weight: 600; }
 .di-editor .di-doc-dialog .di-doc-check input { width: auto; margin: 0; }
 .di-doc-dialog .di-doc-parts .di-doc-check { font-weight: 400; }

@@ -11,7 +11,7 @@
 // list with the arrow keys. It's a plain <dialog> with aria-labelledby naming its <h2>, built whole before showModal(), so
 // floating.js's watchDialogs makes it movable by that heading. No inline handlers, no inline styles: the host's
 // Content Security Policy is strict.
-import { SETTINGS, LAYER_NAMES, BUNDLES, END_PARTS, describeDocument, getPath, withSetting, documentChanges, documentNames, captionSeparator, validValue, sameValue, shortValue, inTextKind, endOrder, appendicesMove } from './document.js';
+import { SETTINGS, LAYER_NAMES, BUNDLES, END_PARTS, describeDocument, getPath, withSetting, documentChanges, documentNames, captionSeparator, validValue, readLength, sameValue, shortValue, inTextKind, endOrder, appendicesMove } from './document.js';
 import { makeDisclosure } from './disclosure.js';
 import { pageSection } from './page-settings.js';
 
@@ -321,18 +321,25 @@ export function openDocumentSettings(bridge) {
       // A word, a length (page.margin.*), or a header or footer's template (page.header.*, page.footer.*).
       control = el('input', { type: 'text', id: rid, class: s.type === 'template' ? 'di-slot-input' : 'di-short', list: s.suggestions ? listId : null, maxlength: String(s.max), autocomplete: 'off',
         spellcheck: s.type === 'template' ? 'true' : 'false', placeholder: s.placeholder || null, 'aria-describedby': describedBy, disabled: !readable });
+      // A length without its unit gets the writer's own, said beside it while typing and written in the box on leaving.
+      const lengthOf = () => readLength(control.value, typeof navigator === 'undefined' ? '' : navigator.language, { paper: !!s.range });
+      const typed = () => (s.type === 'length' ? lengthOf().value : control.value);
+      const unit = s.type === 'length' ? el('p', { class: 'di-hint di-doc-unit', role: 'status' }) : null;
+      const sayUnit = () => { if (unit) { const r = lengthOf(); unit.textContent = r.guessed && validValue(s, r.value) ? `Read as ${r.value}.` : ''; } };
       control.addEventListener('input', () => {
-        const v = s.type === 'length' ? control.value.trim().replace(/(\d)\s+(?=[a-z]+$)/, '$1') : control.value;   // "11 in" is 11in
+        const v = typed();
+        sayUnit();
         if (!validValue(s, v)) {
-          note.textContent = s.range ? 'From 2in (50mm) to 393in (10 meters), with its unit: 11in, 28cm, or 280mm.' : s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
+          note.textContent = s.range ? 'From 2in (50mm) to 393in (10 meters), such as 11in, 28cm, or 280mm.' : s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
           note.hidden = false; control.setAttribute('aria-invalid', 'true'); return;
         }
         control.removeAttribute('aria-invalid');
         changed(s, v);
       });
-      read = () => control.value;
-      write = v => { if (control.value !== v) control.value = v; };
-      kids = [head(el('label', { for: rid, text: s.label })), control, list, hint, note];
+      if (unit) control.addEventListener('change', () => { if (validValue(s, typed())) control.value = typed(); sayUnit(); });
+      read = typed;
+      write = v => { if (typed() !== v) { control.value = v; sayUnit(); } };
+      kids = [head(el('label', { for: rid, text: s.label })), control, unit, list, hint, note];
     }
     reset.addEventListener('click', () => {
       draft = withSetting(draft, s.path, undefined);

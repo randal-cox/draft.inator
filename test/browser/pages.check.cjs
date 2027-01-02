@@ -480,6 +480,12 @@ const pastNote = async page => { if (KIND === 'webkit') await page.locator('dial
     await near(11 / 13, 'the last good size is kept');
     await field('width').fill('11in');
     assert.equal(await dialog.locator('[data-path="page.width"] .di-doc-note').isVisible(), false);
+    // A number alone takes the writer's own unit (Randal, 2 Jan 2027), said while typing and written on leaving the box.
+    const inches = await page.evaluate(() => /-(US|LR)$/i.test(navigator.language)), h = inches ? ['13', '13in'] : ['330', '330mm'];
+    await field('height').fill(h[0]); assert.equal(await field('height').inputValue(), h[0], 'not while typing');
+    assert.match(await dialog.locator('[data-path="page.height"] .di-doc-unit').textContent(), new RegExp(`^Read as ${h[1]}\\.$`));
+    await near(11 / (inches ? 13 : 330 / 25.4), 'read at once');
+    await field('width').focus(); assert.equal(await field('height').inputValue(), h[1]); await field('height').fill('13in');
     await way('Landscape').check();
     assert.deepEqual([await field('width').inputValue(), await field('height').inputValue()], ['13in', '11in'], 'turned: the fields say the page as it lies');
     await near(13 / 11, '13 × 11 in');

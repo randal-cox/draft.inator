@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tilePlan, largerThanUsual, pieceWords, tilesCSS, TILE_PAPERS } from '../src/editor/tiles.js';
+import { tilePlan, largerThanUsual, pieceWords, pieceMarks, tilesCSS, TILE_PAPERS } from '../src/editor/tiles.js';
 import { PAPER, pageSetup } from '../src/editor/print.js';
 
 test('a large page on sheets: every bit of it on a sheet, pieces overlapping, and the way that takes fewer', () => {
@@ -25,6 +25,27 @@ test('which pages are offered it, and what each sheet says', () => {
   assert.equal(largerThanUsual(setup({ size: 'custom', width: '11in', height: '13in' }, 'de-DE'), 'de-DE'), true);
   const grid = { across: 2, down: 2 };
   assert.equal(pieceWords({ row: 0, column: 0 }, grid, 1, 1), 'row 1 of 2, column 1 of 2.');
-  assert.equal(pieceWords({ row: 0, column: 1 }, grid, 3, 4), 'Page 3, row 1 of 2, column 2 of 2. Cut along the dashed line and lay it over the sheet on its left.');
+  assert.equal(pieceWords({ row: 0, column: 1 }, grid, 3, 4), 'Page 3, row 1 of 2, column 2 of 2. Cut the left and lay it over the sheet on its left, marks matched.');
+  assert.match(pieceWords({ row: 1, column: 0 }, grid, 1, 1), /Join this row first\. Then cut its top/);
+  assert.match(pieceWords({ row: 1, column: 0 }, { across: 1, down: 2 }, 1, 1), /Cut the top and lay it over the sheet above/);
   assert.match(tilesCSS(tilePlan({ width: '11in', height: '13in' }, 'letter')), /@page \{ size: 215\.9mm 279\.4mm; margin: 0; \}[\s\S]*contain: strict/);
+});
+
+test('registration marks: the same places on the page for two sheets that join, at both ends of the seam, and never on the page', () => {
+  for (const [width, height, paper] of [['11in', '13in', 'letter'], ['594mm', '841mm', 'a4'], ['11in', '13in', 'legal']]) for (const overlap of [5, 12.7, 25.4]) {
+    const plan = tilePlan({ width, height }, paper, { overlap }), at = (r, c) => plan.pieces.find(p => p.row === r && p.column === c);
+    const onPage = p => pieceMarks(p, plan).map(m => [p.x + m.x - plan.edge, p.y + m.y - plan.edge].map(v => v.toFixed(3)).join());
+    for (const p of plan.pieces) {
+      for (const m of pieceMarks(p, plan)) {
+        assert.ok(Math.min(m.x, m.y, plan.width - m.x, plan.height - m.y) >= 6.9, 'clear of the paper’s own edge');
+        assert.ok(m.x < plan.edge || m.x > plan.edge + p.width || m.y < plan.edge || m.y > plan.edge + p.height, 'in the blank edge');
+      }
+      const right = at(p.row, p.column + 1);
+      if (right) assert.equal(onPage(p).filter(k => onPage(right).includes(k)).length, 2, `${width} ${paper}: a sheet and the one on its right share two`);
+    }
+    for (let r = 1; r < plan.down; r++) {
+      const row = n => plan.pieces.filter(p => p.row === n).flatMap(onPage), both = row(r - 1).filter(k => row(r).includes(k));
+      assert.equal(both.length, 2, 'two rows share the two at their ends');
+    }
+  }
 });

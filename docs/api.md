@@ -295,6 +295,7 @@ article).
 | `WORD_COUNT_PARTS` | The parts of a text that Count can count, in order |
 | `PAPER_RANGE` | The smallest and largest side of a custom paper, in millimeters: `[50, 10000]` |
 | `lengthMM(value)` | A CSS length in millimeters; null for anything else |
+| `readLength(typed, locale, { paper })` | A length as typed, as it is written: `{ value, guessed }`; a number alone gets the locale's unit (`11` is `11in` in the US), `paper` for a paper's side |
 | `paperSizeName(width, height)` | A paper's size in words: `11 × 13 in` |
 | `LENGTH` | The CSS lengths a margin can be (`0`, or a number with `mm`, `cm`, `in`, `pt`, `pc`, or `px`) |
 
@@ -781,7 +782,8 @@ preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a styl
 
 One large page on several sheets, to be joined (File → Print across sheets…). `tilePlan(page, paper, { overlap, edge, lying })`
 (pure: how the sheets lie, how many across and down, and each piece's place and size, in millimeters; `fits` when one sheet
-is enough), `largerThanUsual(setup, locale)`, `pieceWords(piece, plan, page, pages)` (a sheet's foot), `tilesCSS(plan)`,
+is enough), `largerThanUsual(setup, locale)`, `pieceWords(piece, plan, page, pages)` (a sheet's foot), `pieceMarks(piece, plan)`
+(its registration marks' centers, in millimeters), `tilesCSS(plan)`,
 `tileSheets(into, setup, { paper, overlap })` (the drawn pages on their sheets; returns how many), `askTiles(o)` (the dialog:
 `{ paper, overlap }` or `null`), `TILE_PAPERS`, `TILE_EDGE` (the blank edge, 10 mm), and `MOST_TILES` (400).
 
