@@ -75,7 +75,8 @@ Import and export, and other people's changes.
 - [ ] The long-manuscript test: a long private manuscript imported, checked, and written back.
 - [ ] Grouped review decisions for imports.
 - [ ] Clean Markdown export, with a list of what's lost.
-- [ ] DOCX export, the round trip with Google and Word, with a list of what's lost.
+- [ ] DOCX export, the round trip with Google and Word, with a list of what's lost. (Built: File → Export ▸ Word, and out
+      and back through draft's own import is tested. Still to do: trying the files in Word and in Google Docs.)
 - [ ] EPUB export, with a list of what's lost.
 
 ### 0.9 · "Seeing the shape"

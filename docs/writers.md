@@ -95,6 +95,7 @@ All of it is about [the printed page](#pages-headers-and-footers):
 | **Document settings…** | How this text is numbered and worded. See below |
 | **Export ▸ Markdown (.md)** | Downloads the text exactly as written |
 | **Export ▸ HTML (.html)** | Downloads one web page you can open or send anywhere, with citations, figures, tables, and math as the preview shows them, and its pictures inside it |
+| **Export ▸ Word (.docx)…** | Downloads a Word file, for Word or Google Docs. First it lists what won't be the same there. Citations become plain words, and comments are never in it, so keep your article here as the original |
 | **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
 | **Print…** (⌘P) | Prints the article as a paper, without the editor around it: page, column, and section breaks honored, with page numbers. In Print, or when the page has headers and footers of its own, it prints the pages as Pages shows them |
 | **Print with comments…** | Prints the pages a little smaller, with the comments in the right margin, each numbered as its words are. Shown when the page has comments. **Print…** never prints them |

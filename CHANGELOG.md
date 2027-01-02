@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Export to Word.** File → Export ▸ Word (.docx)… makes a Word file of the article, with real heading styles, lists,
+  notes, captions, equations, headers, footers, and sections. Before it saves, it lists what won't be the same in Word,
+  with a count of each. Comments and passages for other readers are never in it. It is on for hosts that leave
+  `file.export` alone; a host that lists its formats adds `'docx'`. On a server, `articleToDocx(text, options)`
+  (`docx-export.js`) makes the same file. Not yet tried in Word or Google Docs. Test: export an article, then bring the
+  file back with Import a file…
+- **A link in a Word file's footnote keeps its own address when imported.** It could get another link's address, because
+  Word numbers the links in notes separately. Test: import a Word file with a link in its text and another in a note.
 - **Draft.inator's addresses have changed,** because Randal's GitHub name has (2 Jan 2027). The website is now at
   https://evilgeniusofevil.github.io/draft.inator/, and the old one doesn't forward. Links to the repository on GitHub
   still work, and now name the new address. Nothing in a page or an app changes.

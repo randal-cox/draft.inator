@@ -175,9 +175,9 @@ test('File → Print… with options: an object is the editor\'s own Print, set 
   assert.equal(r.print, true);
   assert.equal(r.printOptions.render, render);
   assert.deepEqual(r.printOptions.page, { size: 'A4' });
-  assert.deepEqual(r.export, ['markdown', 'html', 'pdf']);
+  assert.deepEqual(r.export, ['markdown', 'html', 'docx', 'pdf']);
   assert.equal(resolveFileMenu({ file: { print: false } }).print, false);
-  assert.deepEqual(resolveFileMenu({ file: { print: false } }).export, ['markdown', 'html']);
+  assert.deepEqual(resolveFileMenu({ file: { print: false } }).export, ['markdown', 'html', 'docx']);
   const fn = () => {};
   assert.equal(resolveFileMenu({ file: { print: fn } }).print, fn);
   assert.deepEqual(resolveFileMenu({}).printOptions, {});

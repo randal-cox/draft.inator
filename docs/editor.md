@@ -173,7 +173,7 @@ mountEditor(el, {
 | `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes…, in File and the head | Absent; your function shows them | 0.7.0. Done saves through Save's path, then calls your `close({ reason: 'done', text })`; Discard changes… asks, keeps a `before-discard` version, puts back the opening text, and calls `close({ reason: 'discard', text })`. Save stays, secondary. See [Done, Save, and Discard](versions-and-save.md#done-save-and-discard) |
 | `versions` | Versions… | On with versions | Opens the Versions panel. A function of yours wins, with or without versions: cms.inator opens its own History page, which restores whole files. `false` takes it out |
 | `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
-| `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
+| `export` | Export ▸ Markdown (.md), HTML (.html), Word (.docx), PDF | `['markdown', 'html', 'docx', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
 | `print` | Print… (⌘P) | On | The article on paper (see Printing and PDF). `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet and ⌘P are off too. A function of yours replaces it. An object is the editor's own Print, set up: `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` |
 | `more` | Your own items, after Versions… | None | `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }` for a submenu. The demo's File → Simulate someone else's save is one |
 
@@ -192,6 +192,35 @@ which Markdown renderers don't show. With versions off, the Markdown is the text
 Print: choose "Save as PDF" in the print dialog. It is in the menu because that is where writers look for it; the
 editor doesn't make PDFs itself in the browser (the browser's are better than any made in a page). A host or server
 that wants PDFs without a dialog uses `printDocument` with headless Chrome (see Printing and PDF).
+
+**Export ▸ Word (.docx)…** makes a Word file, `<slug>.docx`, to send out to Word or Google Docs and bring back with
+Import a file…. A dialog first lists what won't be the same, with a count of each; then Save, or Cancel. The module is
+`docx-export.js`, which also runs in Node ([API](api.md#docx-exportjs-and-mathmljs)).
+
+| In the article | In Word |
+|---|---|
+| Title, subtitle, and authors | The Title and Subtitle styles, and a line of names. An opening `#` heading is the title |
+| Headings, quotes, code | Heading 1 to 6, Quote, and Plain Text (HTML Code within a line) |
+| Lists | Word's own numbering, nested, each list starting where it starts |
+| Figures and tables | A picture with its alt text; a table with a repeated header row; captions Word can count (`SEQ` fields), and references to them that follow (`REF` fields) |
+| Footnotes | Endnotes; or footnotes, when the document's settings put them at the foot of the page or beside the text |
+| Citations and the reference list | The words the reader sees; they are no longer citations |
+| Equations | Word math, with the number at the right. One that Word math can't hold (struck-out terms, say) is its LaTeX source, and is listed |
+| Boxes | A bordered table of one cell |
+| Page setup | Paper, orientation, margins, headers, footers, page numbers, columns, and page, column, and section breaks |
+
+It is the copy "Previewing" shows: words for other readers aren't in it, and no file is made while an access passage
+can't be read. Comments, hidden `<!-- notes -->`, and a tag's private `comment:` are never in it, and its properties name
+only the article's own title and authors.
+
+**What doesn't come back as it was** when that file is imported again: citations and the reference list are plain words;
+the subtitle and the line of authors are paragraphs; code is ordinary text; a table's caption (under it) is a paragraph,
+and its columns lose their alignment; `{ref eq:…}` is its words, and labels are new (`fig:1`, `tab:1`, `eq:1`); a figure's
+credit is part of its caption, and a picture within a line has to be added again; a box is proposed in the import review,
+not made; a second mark for the same note is a superscript number; live figures are pictures; paper, margins, and
+first-page rules are offered as page settings.
+
+Tested by machine, out and back through the editor's own import. Not yet tried in Word or Google Docs.
 
 Downloads use a `Blob` and a temporary link, so a strict Content Security Policy is fine.
 

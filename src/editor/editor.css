@@ -1117,6 +1117,8 @@
 /* The preview catching up with a long article. */
 .di-editor .di-article.di-updating { opacity: .72; transition: opacity .15s .1s; }
 .di-ask { max-width: 32rem; }
+.di-docx-lost { max-height: min(16rem, 40vh); overflow: auto; margin: .25rem 0 .75rem; padding-left: 1.25rem; }
+.di-docx-lost li { margin: .3rem 0; overflow-wrap: anywhere; }
 /* The Box dialog (box-dialog.js), built like the Figure dialog: the form on the left (Preset, Title, and Label always in
    view, then the Border & fill and Layout disclosures); on the right the Preview above What it writes. Stacked when
    the body is narrow (a container query on the dialog's own width): the preview on top, the form, then What it writes.
