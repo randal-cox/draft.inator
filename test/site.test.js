@@ -61,13 +61,13 @@ test('CITATION.cff names the released version and its date; every citation form 
   assert.match(two.APA, /^Cox, R\., & Quinn, A\. M\. \(/); assert.match(two.BibTeX, /Cox, Randal and Quinn, Ada Mae/);
 });
 
-test('every project shipped is on Built with, and its notices are in the one file an app can keep', () => {
-  const text = read('site/notices.txt'), built = read('site/built-with.html');
+test('every project shipped has its notices in the one file an app can keep, which License links to', () => {
+  const text = read('site/notices.txt');
   for (const dir of ['vendor', 'demo/vendor']) for (const d of fs.readdirSync(path.join(ROOT, dir))) {
     const files = fs.readdirSync(path.join(ROOT, dir, d)).filter(f => /LICEN[SC]E/i.test(f));
     assert.ok(files.length, `${dir}/${d} has no license file`);
     for (const f of files) assert.ok(text.includes(read(`${dir}/${d}/${f}`).trim()), `${dir}/${d}/${f} isn't in site/notices.txt`);
   }
   assert.ok(text.includes(read('LICENSE').trim()));
-  assert.ok(built.includes('notices.txt'));
+  assert.match(read('site/license.html'), /href="[^"]*notices\.txt"/);
 });

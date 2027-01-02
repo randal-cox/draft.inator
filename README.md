@@ -1,16 +1,20 @@
-<a href="https://randal-cox.github.io/draft.inator/"><img src="site/shots/banner.jpg" width="100%" alt="Draft.inator: a fountain pen's nib between curly braces. Write the article. See the page. Beside it, the editor, with an article as text on the left and the finished page on the right."></a>
+<!-- masthead:top · written by the site kit from the site’s settings. Change it there. -->
+<p><a href="https://randal-cox.github.io/draft.inator/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-name-small.svg"><img src="site/readme/masthead-name.svg" width="45%" align="top" alt="Draft.inator: Write it, cite it, publish it."></picture></a><a href="https://randal-cox.github.io/draft.inator/demo/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-1-small.svg"><img src="site/readme/masthead-menu-1.svg" width="14%" align="top" alt="Gallery"></picture></a><a href="https://randal-cox.github.io/draft.inator/try/"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-2-small.svg"><img src="site/readme/masthead-menu-2.svg" width="13%" align="top" alt="Try it"></picture></a><a href="https://randal-cox.github.io/draft.inator/docs/writers.html"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-menu-3-small.svg"><img src="site/readme/masthead-menu-3.svg" width="9%" align="top" alt="Docs"></picture></a><a href="https://randal-cox.github.io/draft.inator/site/cite.html"><picture><source media="(max-width: 640px)" srcset="site/readme/masthead-cite-small.svg"><img src="site/readme/masthead-cite.svg" width="19%" align="top" alt="How to cite"></picture></a></p>
 
-<h1 align="center">draft.inator</h1>
+<p><a href="https://randal-cox.github.io/draft.inator/"><img src="site/shots/banner.jpg" width="100%" alt="Draft.inator: a fountain pen’s nib between curly braces. Write the article. See the page. Beside it, the editor, with an article as text on the left and the finished page on the right."></a></p>
 
 <p align="center">
-  <a href="https://randal-cox.github.io/draft.inator/"><img src="site/shots/button-site.svg" height="56" alt="See the website"></a>
-  <a href="https://randal-cox.github.io/draft.inator/demo/example.html?show=article"><img src="site/shots/button-try.svg" height="56" alt="Try the editor"></a>
+  <a href="https://randal-cox.github.io/draft.inator/demo/example.html?show=article"><img src="site/readme/button-1.svg" height="56" alt="Try the editor"></a>
+  <a href="https://randal-cox.github.io/draft.inator/"><img src="site/readme/button-2.svg" height="56" alt="See the website"></a>
+  <a href="https://randal-cox.github.io/draft.inator/docs/writers.html"><img src="site/readme/button-3.svg" height="56" alt="Writer’s guide"></a>
+  <a href="https://randal-cox.github.io/draft.inator/docs/integration.html"><img src="site/readme/button-4.svg" height="56" alt="Embed it"></a>
 </p>
 
-<p align="center"><a href="https://randal-cox.github.io/draft.inator/demo/">Gallery</a> · <a href="https://randal-cox.github.io/draft.inator/docs/writers.html">Writer’s guide</a> · <a href="https://randal-cox.github.io/draft.inator/docs/integration.html">Embed it in your app</a> · <a href="https://randal-cox.github.io/draft.inator/site/cite.html">How to cite</a></p>
+## TL;DR
 
-Draft.inator is an editor for articles with citations, figures, and footnotes. You write on one side, and the finished
-page appears on the other, ready for the web or for paper.
+Draft.inator is an editor for people who write articles with citations, figures, and footnotes. You write on one side, and the finished page appears on the other, ready for the web or for paper.
+
+<!-- masthead:end · everything from here to the next masthead line is yours. -->
 
 ## Why use it
 
@@ -77,3 +81,8 @@ product too, and [what it is built with](https://randal-cox.github.io/draft.inat
   panel the editor uses.
 - korazonresearch.org: the first host site, where the Cite block began ([origin](docs/origin.md)).
 - cms.inator: a content manager that uses draft.inator for every rich-text field ([its PRD](docs/cms-inator-prd.md)).
+
+<!-- masthead:foot · written by the site kit from the site’s settings. Change it there. -->
+<hr>
+<p align="center"><a href="https://randal-cox.github.io/draft.inator/CHANGELOG.html"><b>What’s new</b></a> · <a href="https://randal-cox.github.io/draft.inator/docs/roadmap.html"><b>Milestones</b></a> · <a href="https://randal-cox.github.io/draft.inator/site/built-with.html"><b>Pedigree</b></a> · <a href="https://randal-cox.github.io/draft.inator/site/license.html"><b>License</b></a> · <a href="https://github.com/randal-cox/draft.inator"><b>GitHub</b></a></p>
+<!-- masthead:foot-end -->

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="setup" content="TOKEN" data-site="SITE">
+  <title>Set up your site</title>
+  <link rel="stylesheet" href="masthead.css">
+  <link rel="stylesheet" href="kit.css">
+  <link rel="stylesheet" href="setup.css">
+  <script type="module" src="setup.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the step</a>
+  <div class="top-bar">
+    <header><strong id="project">Set up your site</strong><span id="done" hidden><progress id="bar" max="100" value="0" aria-labelledby="percent"></progress> <span id="percent"></span></span><button type="button" id="next-left" class="act" hidden>Next thing to do</button><span id="saved" role="status"></span></header>
+    <nav id="steps" aria-label="Steps" hidden><ol></ol></nav>
+  </div>
+  <div class="room">
+    <main id="main" tabindex="-1"><h1>One moment…</h1></main>
+    <div id="corner" hidden>
+      <button type="button" id="small"><span class="tiny"><iframe data-view="" title="Your site, small" tabindex="-1"></iframe></span><span>See your site<span class="larger"> larger</span></span></button>
+      <label>Page <select data-page=""></select></label>
+    </div>
+    <section id="show" aria-labelledby="show-h" hidden>
+      <h2 id="show-h">Your site now</h2>
+      <div class="frame"><iframe id="site" data-view="" title="Your site as it is now"></iframe></div>
+    </section>
+  </div>
+</body>
+</html>

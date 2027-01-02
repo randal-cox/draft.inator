@@ -1,6 +1,6 @@
-# Logos of the projects draft.inator is built with
+# Logos of the projects draft.inator is built with, and of those that use it
 
-Shown on [Built with](../built-with.html) to name each project, unchanged. Each comes from the project's own repository
+Shown on [Pedigree](../built-with.html) to name each project, unchanged. Each comes from the project's own repository
 and belongs to it.
 
 | File | From |
@@ -9,3 +9,4 @@ and belongs to it.
 | `katex.svg` | [KaTeX/KaTeX](https://github.com/KaTeX/KaTeX), `website/static/img/katex-logo-black.svg` |
 | `marked.svg` | [markedjs/marked](https://github.com/markedjs/marked), `docs/img/logo-black.svg` |
 | `sveltia.svg` | [sveltia/sveltia-cms](https://github.com/sveltia/sveltia-cms), `src/lib/assets/sveltia-logo.svg` |
+| `doc-inator.svg` | [randal-cox/doc.inator](https://github.com/randal-cox/doc.inator), `public/docs-mark.svg` |
