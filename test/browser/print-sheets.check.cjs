@@ -67,6 +67,23 @@ async function check(name, fn) { try { await fn(); console.log('ok   ' + name); 
     if (SHOTS) await own.pdf({ path: path.join(SHOTS, 'tiles.pdf'), preferCSSPageSize: true });
     const boxes = pdf.match(/\/MediaBox \[[^\]]*\]/g); assert.equal(boxes.length, n); assert.ok(boxes.every(b => /\[0 0 61[12](\.\d+)? 79[12](\.\d+)?\]/.test(b)), boxes[0]);
   });
+  await check('A section that lies its own way: its pages are cut by their own sides, on sheets that lie as the rest do', async () => {
+    await mount({ size: 'custom', width: '11in', height: '13in' }, `${WORDS}\n\n{break section | orientation:landscape}\n\n${Array(6).fill(WORDS).join('\n\n')}\n\n{break section}\n\n${WORDS}`);
+    await print(await ask());
+    const r = await page.evaluate(() => {
+      const doc = document.querySelector('.di-print-frame').contentDocument, mm = 96 / 25.4, g = doc.createRange(), seen = new Map(), pages = new Map();
+      for (const s of doc.querySelectorAll('.di-sheets > .di-tile')) {
+        const box = s.querySelector('.di-tile-window'), view = box.getBoundingClientRect(), pg = box.querySelector('.di-sheet'), key = pg.dataset.page, size = pg.getBoundingClientRect(), o = s.getBoundingClientRect(), w = doc.createTreeWalker(box, 4); let k = 0;
+        const held = pages.get(key) || { turned: pg.matches('.di-sheet-turned'), page: [size.width, size.height].map(v => Math.round(v / mm)), sheets: [] }; held.sheets.push([o.width, o.height].map(v => Math.round(v / mm)).join(' × ')); pages.set(key, held);
+        for (let t = w.nextNode(); t; t = w.nextNode()) for (const m of t.data.matchAll(/\S/g)) { g.setStart(t, m.index); g.setEnd(t, m.index + 1); const b = g.getClientRects()[0]; if (!b?.width) continue; const id = key + ':' + k++; seen.set(id, seen.get(id) || (b.left >= view.left - .5 && b.right <= view.right + .5 && b.top >= view.top - .5 && b.bottom <= view.bottom + .5)); }
+      }
+      return { pages: [...pages.values()], chars: seen.size, missing: [...seen.values()].filter(v => !v).length };
+    });
+    const turned = r.pages.filter(p => p.turned), rest = r.pages.filter(p => !p.turned), say = JSON.stringify(r);
+    assert.ok(turned.length && rest.length > 1, say); assert.equal(r.missing, 0, say); assert.ok(r.chars > 3000);
+    for (const p of turned) assert.deepEqual(p.page, [330, 279], say); for (const p of rest) assert.deepEqual(p.page, [279, 330], say);
+    assert.equal(new Set(r.pages.flatMap(p => p.sheets)).size, 1, say);
+  });
   await check('A poster with more sheets than can print at once: said, and not printed; Cancel puts focus back', async () => {
     await mount({ size: 'custom', width: '5000mm', height: '9000mm' }, 'A banner.');
     const d = await ask(); assert.match(await d.locator('.di-tiles-says').textContent(), /more than can be printed at once/);

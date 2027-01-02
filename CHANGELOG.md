@@ -10,6 +10,11 @@
   `tiles.test.js`, `print-sheets.check.cjs`.
 - **A paper size or margin typed without its unit takes yours** (Randal, 2 Jan 2027): `11` is 11in in the US, and `28` is
   28cm elsewhere. The box says so as you type, and the unit is always written. Tests: `pages.test.js`, `pages.check.cjs`.
+- **A section can lie its own way** (Randal, 1 Jan 2027). In the Break dialog, **Orientation** turns a section's pages:
+  `orientation:landscape` for a wide table in a portrait paper, or `orientation:portrait` in a landscape one. Print shows
+  it, paper follows (in Safari the landscape pages are turned to fill upright paper), and the next section break goes back.
+  A section that begins on the same page keeps to that page's way, and the dialog says so under Orientation. A Word or Google Docs file with turned sections now
+  keeps them. Additive. Tests: `breaks.test.js`, `pages.test.js`, `gdocs-round3.test.js`, `columns.check.cjs`.
 - **The line between columns has its own look, and columns can fill in turn** (Randal, 1 Jan 2027: "we need control over the
   details of the column border"). In the Break dialog, a line between the columns can have a **Thickness**, a **Style**
   (solid, dashed, dotted, or double), and a **Color**; in the text, `divider_width:2pt`, `divider_style:dashed`,

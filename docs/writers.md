@@ -604,7 +604,10 @@ turns as you do. For your own size, choose **Custom** under **Paper size**, and 
 a height, such as `11in` and `13in`, or `28cm`. A number alone is read in your own units: `11` is 11 in in the US, and
 11 cm elsewhere. Each can be from 2 inches (50 mm) to
 10 meters (393 inches), for a poster or a banner. If the width is more than the height, the page is landscape. The whole
-document has one paper and one orientation.
+document has one paper. To turn only some pages, for a wide table or figure, put a section break before them (Insert →
+Break, **Section break**), open **Orientation** in its dialog, and choose **Landscape** (`orientation:landscape`). A
+section that starts on the same page can't turn: under **The section starts**, choose **On a new page**. The next section
+break goes back to the document's own way.
 
 If your page is larger than your printer's paper, choose **File → Print across sheets…**. It prints each page in pieces on
 Letter, A4, or Legal, at full size. Cut each sheet along its dashed lines, and lay it over the sheet on its left or above,
