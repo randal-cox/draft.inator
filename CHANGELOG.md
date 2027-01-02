@@ -5,6 +5,11 @@
 - **Draft.inator's addresses have changed,** because Randal's GitHub name has (2 Jan 2027). The website is now at
   https://evilgeniusofevil.github.io/draft.inator/, and the old one doesn't forward. Links to the repository on GitHub
   still work, and now name the new address. Nothing in a page or an app changes.
+- **Export your article as ordinary Markdown.** File → Export → **Markdown, plain…** makes a copy for GitHub, Pandoc, or a
+  blog: citations, numbers, and cross-references become words, figures become pictures with their captions, and comments
+  and passages for other readers stay out. Before you download it, a list says what changes and what is left out. The
+  article isn't changed, and **Export ▸ Markdown** is still the exact source. An app that lists its own export formats adds
+  `'plain-markdown'` to have it. ([How each thing is written](https://github.com/evilgeniusofevil/draft.inator/blob/main/docs/editor.md#plain-markdown))
 
 ## 0.7.5 · 2027-01-02 · On paper
 

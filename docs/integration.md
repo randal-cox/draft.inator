@@ -283,7 +283,7 @@ mountEditor(el, { text, render, save,
 | `versions` | Versions… | On with versions; your function replaces it (your own history page) |
 | `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes… | 0.7.0; absent unless you pass `close` (above) |
 | `settings` | Document settings… | On |
-| `export` | Export ▸ Markdown, HTML, PDF | `['markdown', 'html', 'pdf']` |
+| `export` | Export ▸ Markdown, Markdown, plain…, HTML, PDF | `['markdown', 'plain-markdown', 'html', 'pdf']` |
 | `print` | Print… (⌘P in the editor) | On: the article on paper. `false` also removes the editor's print stylesheet and ⌘P; your function replaces it; `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` sets it up ([Printing and PDF](editor.md#printing-and-pdf)) |
 | `more` | Your items, after Versions… | None. `[{ label, run }]`, or `{ label, items: [{ label, run }] }` for a submenu |
 

@@ -173,7 +173,7 @@ mountEditor(el, {
 | `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes…, in File and the head | Absent; your function shows them | 0.7.0. Done saves through Save's path, then calls your `close({ reason: 'done', text })`; Discard changes… asks, keeps a `before-discard` version, puts back the opening text, and calls `close({ reason: 'discard', text })`. Save stays, secondary. See [Done, Save, and Discard](versions-and-save.md#done-save-and-discard) |
 | `versions` | Versions… | On with versions | Opens the Versions panel. A function of yours wins, with or without versions: cms.inator opens its own History page, which restores whole files. `false` takes it out |
 | `settings` | Document settings… | On | The editor's own dialog (see Document settings). `false` takes it out; a function of yours replaces it |
-| `export` | Export ▸ Markdown (.md), HTML (.html), PDF | `['markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
+| `export` | Export ▸ Markdown (.md), Markdown, plain…, HTML (.html), PDF | `['markdown', 'plain-markdown', 'html', 'pdf']` | Formats, in that order; others are ignored. `true` for all, `false` or `[]` for none. PDF needs Print |
 | `print` | Print… (⌘P) | On | The article on paper (see Printing and PDF). `false` takes Print (and Export ▸ PDF) out and leaves printing entirely to your page: the editor's print stylesheet and ⌘P are off too. A function of yours replaces it. An object is the editor's own Print, set up: `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` |
 | `more` | Your own items, after Versions… | None | `[{ label, run(editor) }]`, or `{ label, items: [{ label, run }] }` for a submenu. The demo's File → Simulate someone else's save is one |
 
@@ -193,6 +193,11 @@ Print: choose "Save as PDF" in the print dialog. It is in the menu because that 
 editor doesn't make PDFs itself in the browser (the browser's are better than any made in a page). A host or server
 that wants PDFs without a dialog uses `printDocument` with headless Chrome (see Printing and PDF).
 
+**Export ▸ Markdown, plain…** (`'plain-markdown'`) is for using the article somewhere else: GitHub, Pandoc, or a blog.
+It opens a dialog that lists what ordinary Markdown can't hold, and **Download** saves `<slug>-plain.md`. The article
+isn't changed. It is the preview control's copy, as HTML and PDF are. See [Plain Markdown](#plain-markdown). A host
+that lists its own formats adds `'plain-markdown'` to have it.
+
 Downloads use a `Blob` and a temporary link, so a strict Content Security Policy is fine.
 
 **Print** (File, or ⌘P in the editor, or with nothing focused when it is the page's only editor) prints the article on paper, as a paper (see Printing and PDF, below). The
@@ -203,6 +208,36 @@ out, and breaks are honored. That fallback works by marking the elements from `<
 `hidden` attribute, on it or on a part of your page holding it), your page prints as usual. A host whose own layout
 clips its content in print (a fixed height, `overflow: hidden`) on the way to the editor should undo that in its
 print styles.
+
+### Plain Markdown
+
+What **Export ▸ Markdown, plain…** writes for each thing the editor draws. Everything here that drops or flattens
+something is listed in the dialog, with a count.
+
+| In the article | In the copy |
+|---|---|
+| Front matter | Left out, its fields named |
+| `{cite …}` | The words readers see, and the list of works as a heading and a numbered list, where the article has it |
+| `{figure …}` | `![alt](address)`, then a paragraph: **Figure 2.** and the caption, with the credit and license in parentheses. The address is as written. A live figure, or a picture with no address others can reach, is its alt text in italics |
+| `{table …}` | **Table 1.** and the title above the table, and the caption below |
+| `$$…$$ {#eq:…}` | `$$…$$ (3)`. Math in a line stays `$…$` |
+| `{ref fig:…}` | Its words: Figure 2. One that points to nothing is kept as written |
+| `{box …}` | Its title in bold, then ordinary paragraphs |
+| `{align …}` | Ordinary paragraphs |
+| Page, column, section, and "stop wrapping" breaks; headers and footers | Left out |
+| `{space …}` | An ordinary space, or a non-breaking one where it keeps words together |
+| `{break line}` | A backslash at the line's end, or `<br>` in a table or a heading |
+| Footnotes | `[^1]`, as written. A note nothing in the copy points to is left out |
+| `++underline++` | The words, without the underline |
+| `x^2^`, `H~2~O` | As written, which Pandoc reads |
+| Comments, `comment:` in any tag, and `<!-- … -->` | Left out |
+| Passages for other readers | Left out |
+| A tag the editor doesn't know, or one with a mistake | Kept as written, without its `comment:` |
+
+Figures, tables, notes, and appendices go where the document's settings put them; footnotes go where the other tool puts
+them. Exporting the result again changes nothing more. A passage with a mistake is left out, and the dialog says which
+line. Where a mistake leaves it unsure which words a passage holds (an `{access end}` with no start, say), no file is
+made, and the status line says where.
 
 ## Printing and PDF
 

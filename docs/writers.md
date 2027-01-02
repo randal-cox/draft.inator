@@ -94,6 +94,7 @@ All of it is about [the printed page](#pages-headers-and-footers):
 | **Start again from the sample** | In the demo: puts the sample text back |
 | **Document settings…** | How this text is numbered and worded. See below |
 | **Export ▸ Markdown (.md)** | Downloads the text exactly as written |
+| **Export ▸ Markdown, plain…** | Downloads a copy in ordinary Markdown, for GitHub, Pandoc, or a blog: citations, numbers, and cross-references as words, figures as pictures with their captions, and no comments. First it lists what changes and what is left out. Your article stays as it is |
 | **Export ▸ HTML (.html)** | Downloads one web page you can open or send anywhere, with citations, figures, tables, and math as the preview shows them, and its pictures inside it |
 | **Export ▸ PDF (by printing)…** | Opens Print: choose "Save as PDF" |
 | **Print…** (⌘P) | Prints the article as a paper, without the editor around it: page, column, and section breaks honored, with page numbers. In Print, or when the page has headers and footers of its own, it prints the pages as Pages shows them |
