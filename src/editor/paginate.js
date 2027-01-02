@@ -15,8 +15,8 @@
 // way to typing every few milliseconds, and stops when a newer run starts. No inline styles (the page sizes are rules
 // of an adopted stylesheet), no inline handlers. Plain browser JavaScript; the arithmetic is pages.js's, tested in Node.
 
-import { pageNumbers, slotTexts, slotsOff, inheritSlots, runningHeadings, pageValues, fillTemplate, SLOTS } from './pages.js';
-import { SERIF, shortPageCSS } from './print.js';
+import { pageNumbers, slotTexts, slotsOff, inheritSlots, sectionOrientations, runningHeadings, pageValues, fillTemplate, SLOTS } from './pages.js';
+import { SERIF, shortPageCSS, turnedSetup, figureMost } from './print.js';
 
 /**
  * The stylesheet for the pages (with printCSS before it): each sheet the paper's size, its text inside the margins,
@@ -50,6 +50,9 @@ export function sheetCSS(setup) {
 .di-brand-sub { display: block; font: italic var(--di-brand-sub)/1.3 ${face}; color: #444; white-space: nowrap; }
 .di-brand-title strong { font-weight: inherit; }
 ${shortPageCSS(setup)}
+/* A section that lies the other way (orientation:): the same paper, turned. */
+.di-sheet.di-sheet-turned { width: ${setup.height}; height: ${setup.width}; }
+.di-sheet-turned .di-paper .fig img, .di-sheet-turned > .di-paper .fig img { max-height: ${figureMost({ ...setup, width: setup.height, height: setup.width })}mm; }
 .di-slot-left { text-align: left; } .di-slot-center { text-align: center; } .di-slot-right { text-align: right; }
 .di-sheets.di-editable .di-slot { cursor: pointer; }
 .di-sheets.di-editable .di-sheet-band:hover .di-slot { outline: 1px dashed #9a9a9a; outline-offset: 2px; }
@@ -152,6 +155,7 @@ export const flowsAcrossColumns = ({ columns, box }) => columns && box;
  * @param {HTMLElement} o.into  Where the sheets go (an empty element, laid out, where sheetCSS and printCSS apply;
  *   it may be off screen, but not display: none).
  * @param {object} o.settings  The document's settings (page.*, numbering.section_level).
+ * @param {object} [o.setup]  print.js's pageSetup, to tell which sections lie the other way (`orientation:`); without it none do.
  * @param {{ title?: string, date?: string, author?: string }} [o.ctx]  {title}, {date}, and {author}.
  * @param {string} [o.articleClass]  The classes of each page's text (print.js's paperClass).
  * @param {() => boolean} [o.canceled]  Asked between steps: true stops the run (it rejects with paginate.CANCELED).
@@ -159,7 +163,7 @@ export const flowsAcrossColumns = ({ columns, box }) => columns && box;
  * @returns {Promise<{ pages: Array<{ sheet: HTMLElement, body: HTMLElement, section: number, blank: boolean, slots: object }>,
  *   sections: Array<{ title: string, slots: object }>, numbers: object[] }>}
  */
-export async function paginate({ html, into, settings, ctx = {}, articleClass = 'di-article di-paper', canceled = () => false, slice = 12 }) {
+export async function paginate({ html, into, settings, setup = null, ctx = {}, articleClass = 'di-article di-paper', canceled = () => false, slice = 12 }) {
   const doc = into.ownerDocument, level = settings?.numbering?.section_level || 2;
   const tpl = doc.createElement('template');
   tpl.innerHTML = html;
@@ -184,7 +188,8 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     }
     sections[s].heads.push(...(isHeading(n) ? [n] : n.querySelectorAll('h1, h2, h3, h4, h5, h6')));
     // A section break's first_page: is the next section's (what its first page carries).
-    if (n.matches('.di-break-section')) sections.push({ title: '', slots: {}, ownRich: {}, heads: [], ...(n.dataset.diFirstPage && { ownFirstPage: n.dataset.diFirstPage }) });
+    if (n.matches('.di-break-section')) sections.push({ title: '', slots: {}, ownRich: {}, heads: [], ...(n.dataset.diFirstPage && { ownFirstPage: n.dataset.diFirstPage }),
+      continuous: n.matches('.di-break-start-continuous'), ownOrientation: n.dataset.diOrientation });
   }
   for (const s of sections) {
     const h = s.heads.find(x => +x.tagName[1] === level) || s.heads[0];
@@ -194,6 +199,8 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   // A section with no block for a slot holds the one the section before held (pages.js, inheritSlots).
   const held = inheritSlots(sections);
   sections.forEach((s, i) => { s.own = held[i].own; s.slots = held[i].slots; s.rich = held[i].rich; s.firstPage = held[i].firstPage; });
+
+  const turned = sectionOrientations(sections).map(o => !!(setup && o && turnedSetup(setup, o)));
 
   // Pictures drawn first, so they take their real height (each waits at most a few seconds).
   const probe = doc.createElement('div');
@@ -223,13 +230,13 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     s.dataset.slot = `${row}.${c}`;
     return s;
   }));
-  function sheet({ blank = false } = {}) {
+  function sheet({ blank = false, of = sec } = {}) {
     const body = el(articleClass + ' di-sheet-body');
     const head = band('header'), foot = band('footer');
-    const s = el('di-sheet', [head, body, foot]);
+    const s = el(turned[of] ? 'di-sheet di-sheet-turned' : 'di-sheet', [head, body, foot]);
     s.setAttribute('role', 'group');
     into.append(s);
-    const p = { sheet: s, body, head, foot, section: sec, present: new Set([sec]), blank, placed: 0, slots: null };
+    const p = { sheet: s, body, head, foot, section: of, present: new Set([of]), blank, placed: 0, slots: null };
     pages.push(p);
     return p;
   }
@@ -270,7 +277,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
     pending = null;
     if (kind === 'odd' || kind === 'even') {
       const next = pages.length + 1;
-      if ((kind === 'odd') !== (next % 2 === 1)) { const blank = sheet({ blank: true }); blank.section = pages.at(-2)?.section ?? sec; blank.present = new Set([blank.section]); }
+      if ((kind === 'odd') !== (next % 2 === 1)) sheet({ blank: true, of: pages.at(-1)?.section ?? sec });
     }
     newPage();
   }

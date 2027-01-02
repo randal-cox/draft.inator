@@ -241,6 +241,27 @@ test('{heading}: the first heading that starts on a page, or else the last one b
   assert.doesNotMatch(pageBoxCSS(settings, { setup: pageSetup({ settings }) }), /heading/);
 });
 
+test('a section that lies its own way: which sections, the named page in print CSS, and the drawn sheets', async () => {
+  const { sectionOrientations } = await import('../src/editor/pages.js');
+  const { turnedSetup, turnedPrintCSS, turnedSheetsCSS } = await import('../src/editor/print.js');
+  assert.deepEqual(sectionOrientations([{}, { ownOrientation: 'landscape' }, { continuous: true }, { continuous: true, ownOrientation: 'portrait' }, {}, { ownOrientation: 'sideways' }]),
+    [null, 'landscape', 'landscape', 'landscape', null, null]);
+  const letter = pageSetup({ settings: { page: { size: 'letter' } } }), lying = pageSetup({ settings: { page: { size: 'letter', orientation: 'landscape' } } });
+  assert.deepEqual([turnedSetup(letter, 'landscape').width, turnedSetup(letter, 'portrait'), turnedSetup(letter, null), turnedSetup(lying, 'portrait').width], [letter.height, null, null, letter.width]);
+  const article = renderArticle('A.\n\n{break section | orientation:landscape}\n\nB.\n\n{break section}\n\nC.', { render }).html;
+  const css = printCSS({ article, settings: { page: { size: 'letter' } } });
+  assert.match(css, /@page di-section-1 \{ size: 11in 8\.5in; \}/); assert.doesNotMatch(css, /@page di-section-2 \{ size/);
+  assert.match(css, /\.di-section-1 \{ page: di-section-1; \}/);
+  const plain = printCSS({ article: article.replace(/ data-di-orientation="landscape"/, ''), settings: { page: { size: 'letter' } } });
+  assert.doesNotMatch(plain, /@page di-section/, 'nothing without it');
+  // WebKit: of the two kinds of sheet, only the one lying is turned to fill upright paper.
+  assert.equal(turnedPrintCSS(letter), '');
+  assert.match(turnedPrintCSS(letter, { mixed: true }), /:is\(\.di-sheet\.di-sheet-turned, \.di-noted\.di-noted-turned\) \{ transform/);
+  assert.match(turnedPrintCSS(lying, { mixed: true }), /:is\(\.di-sheet:not\(\.di-sheet-turned\), \.di-noted:not\(\.di-noted-turned\)\) \{ transform/);
+  assert.match(turnedPrintCSS(lying), /\.di-sheets > :is\(\.di-sheet, \.di-noted\) \{ transform/, 'one way for all: as before');
+  assert.match(turnedSheetsCSS(letter), /@page di-turned \{ size: 11in 8\.5in; margin: 0; \}/);
+});
+
 test('landscape and custom paper in front matter: read and written back unchanged, and nothing unknown dropped', () => {
   for (const v of ['50mm', '11in', '60in', '5000mm', '1000cm', '']) assert.ok(validValue('page.width', v), v);
   for (const v of ['49mm', '1001cm', '394in', '0', '11', '11 in', 11]) assert.ok(!validValue('page.height', v), String(v));

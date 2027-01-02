@@ -181,6 +181,17 @@ export function runningHeadings(starts) {
 }
 
 /**
+ * Which way each section's pages lie, in order: 'portrait', 'landscape', or null for the document's own way. A section
+ * keeps to its own section break's orientation:; one that begins on the page before (start:continuous) keeps that page's.
+ * @param {Array<{ continuous?: boolean, ownOrientation?: string }>} sections
+ * @returns {Array<string|null>}
+ */
+export function sectionOrientations(sections) {
+  let held = null;
+  return sections.map(s => (held = s?.continuous ? held : ['portrait', 'landscape'].includes(s?.ownOrientation) ? s.ownOrientation : null));
+}
+
+/**
  * The token values for one page.
  * @param {{ page: number|null, pages: number|null, section: number, sectionPage: number, sectionPages: number }} n
  *   That page's numbers (pageNumbers), with `heading` where the pages are drawn (runningHeadings).
@@ -394,19 +405,22 @@ const SECTION_MARK = /<div class="di-break di-break-section[^"]*"[^>]*>(?:<span>
  * The sections of an article's HTML, as text: each part up to and including its section break's marker, its title
  * (the first heading at `level`, else the first heading), the slots its own header and footer blocks set (`own`), and
  * the slots that hold in it (`slots`: its own over the section before's, inheritSlots), with `ownRich` and `rich` for
- * slots laid out as HTML (slotMarkup), and `ownFirstPage` and `firstPage` from section breaks' first_page:.
+ * slots laid out as HTML (slotMarkup), and `ownFirstPage` and `firstPage` from section breaks' first_page:,
+ * and `orientation` where a section's pages have their own (sectionOrientations).
  * @param {string} html
  * @param {number} [level=2]
  * @returns {Array<{ html: string, title: string, own: Record<string, string>, slots: Record<string, string> }>}
  */
 export function htmlSections(html, level = 2) {
-  const s = String(html ?? ''), parts = [], firsts = [undefined];
+  const s = String(html ?? ''), parts = [], firsts = [undefined], turns = [{}];
   let at = 0;
   for (const m of s.matchAll(SECTION_MARK)) {
     parts.push(s.slice(at, m.index + m[0].length)); at = m.index + m[0].length;
+    turns.push({ continuous: /\bdi-break-start-continuous\b/.test(m[0]), ownOrientation: / data-di-orientation="([a-z]+)"/.exec(m[0])?.[1] });
     firsts.push(/ data-di-first-page="([a-z_]+)"/.exec(m[0])?.[1]);
   }
   parts.push(s.slice(at));
+  const lie = sectionOrientations(turns);
   return inheritSlots(parts.map((part, i) => {
     const heads = [...part.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g)];
     const h = heads.find(x => +x[1] === level) || heads[0];
@@ -415,7 +429,7 @@ export function htmlSections(html, level = 2) {
     for (const m of part.matchAll(SLOT_TEMPLATE)) if (!m[2] && !(m[1] in own)) {
       if (/</.test(m[3])) { own[m[1]] = plain(m[3].replace(/<\/span>\s*<span/g, '</span> <span')); ownRich[m[1]] = m[3]; } else own[m[1]] = decode(m[3]);
     }
-    return { html: part, title: h ? plain(h[2]) : '', own, ownRich, ...(firsts[i] && { ownFirstPage: firsts[i] }) };
+    return { html: part, title: h ? plain(h[2]) : '', own, ownRich, ...(firsts[i] && { ownFirstPage: firsts[i] }), ...(lie[i] && { orientation: lie[i] }) };
   }));
 }
 

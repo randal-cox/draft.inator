@@ -238,7 +238,7 @@ What prints, and how:
 | Links | As their words. `urls: true` adds each web address after it |
 | Footnotes | As endnotes, under "Notes" (`notesHeading`), before the references |
 | References | Hanging indents and no numbers; numbered for a numeric citation style (`citations.citationStyle` Vancouver, IEEE, AMA, Nature, …, or `referencesNumbered`) |
-| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `columns:N` prints in N columns, with its `gap:` and `divider:`. Safari ignores CSS columns on paper, so Print uses the drawn pages for an article with columns and sets them as a grid (`print-columns.js`); a downloaded page, or `pages: false`, printed from Safari has one column. The on-screen markers are emptied, not drawn |
+| Breaks | `{break page}` and a section break on a new page break the page; `{break column}` breaks the column (not in Firefox: see below); a section with `orientation:` prints on pages that lie that way; a section with `columns:N` prints in N columns, with its `gap:` and `divider:`. Safari ignores CSS columns on paper, so Print uses the drawn pages for an article with columns and sets them as a grid (`print-columns.js`); a downloaded page, or `pages: false`, printed from Safari has one column. The on-screen markers are emptied, not drawn |
 | Boxes | `{box}` prints with its border and fill, the fill lighter (box.js's print palette, mixed with white for a custom color); a short box never splits; a floated box still floats beside the text. The paper stylesheet carries `BOX_CSS`, then `PRINT_BOX_CSS`, and the boxes' custom values as rules keyed on their `data-di-box-*` attributes (`boxValueCSS`), so neither a style attribute nor a script is needed, in the frame or in `printDocument`'s HTML |
 | Live-only things | Never printed: buttons, chips, cite.inator's citation panel and note actions, back-links, hover previews, and anything marked `[data-print-live]`, `[data-print="hide"]`, or `.di-no-print` |
 | Dark mode | Never: the paper document is `color-scheme: light only`, black on white |
@@ -361,7 +361,7 @@ footers, and restarts and section counts work. Otherwise it prints as before (ab
 } }` always prints the CSS way. Safari prints the drawn pages as shown; printed the CSS way, it shows only its own
 header and footer (the page's title and address, the date, and "Page 1 of 3"), if the reader turns them on.
 
-Not done yet: rulers; notes at the foot of their page; a section that changes paper size, orientation, or margins; the page limit using the real page count in Pages.
+Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; the page limit using the real page count in Pages.
 
 ## The Edit menu
 

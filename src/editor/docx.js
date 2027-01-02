@@ -786,11 +786,19 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
     if (own.length) return own[0];
     return (w - (Number(attr(cols, 'space')) || 720) * (n - 1)) / n;
   }
+  // Which way a section's pages lie; null when the file doesn't say.
+  const wide = s => { const z = s && kid(s, 'pgSz'); return z ? attr(z, 'orient') === 'landscape' || twips(z, 'w') > twips(z, 'h') : null; };
   const sectionBreak = (s, startAs) => {
-    const type = startAs || attr(kid(s, 'type'), 'val') || 'nextPage', cols = colsOf(s), opts = [];
+    // Turned from the first section's way, which is the document's. Word starts a turned section on a new page always.
+    const was = wide(sects[0]), lies = wide(s), before = wide(sects[sects.indexOf(s) - 1]);
+    const own = startAs || was === null || lies === null || lies === was ? '' : lies ? 'landscape' : 'portrait';
+    let type = startAs || attr(kid(s, 'type'), 'val') || 'nextPage';
+    if (type === 'continuous' && before !== null && lies !== null && before !== lies) type = 'nextPage';
+    const cols = colsOf(s), opts = [];
     const start = { continuous: 'continuous', oddPage: 'odd', evenPage: 'even' }[type];
     if (start) opts.push('start:' + start);
     if (cols > 1) opts.push('columns:' + cols);   // one column is what a section break goes back to by itself
+    if (own && type !== 'continuous') opts.push('orientation:' + own);
     made.breaks++;
     return `{break section${opts.length ? ' | ' + opts.join(' | ') : ''}}`;
   };
@@ -1171,10 +1179,6 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   if (evenPages) notes.push('the different header or footer on even pages (the odd pages\' is used on every page)');
   if (firstDiffers && firstPage !== 'blank' && firstPage !== 'no_header') notes.push('a first page with a header or footer of its own (the other pages\' is used)');
   if (paper && !paper.size) notes.push('the paper size (smaller or larger than a page can be here): the page settings keep the site\'s');
-  // One paper for the whole document, the first section's: a section turned the other way is said, not lost quietly.
-  const wide = s => { const z = kid(s, 'pgSz'); return z ? attr(z, 'orient') === 'landscape' || twips(z, 'w') > twips(z, 'h') : null; };
-  const turned = paper ? sects.slice(1).filter(s => wide(s) !== null && wide(s) !== paper.landscape).length : 0;
-  if (turned) notes.push(`the ${paper.landscape ? 'portrait' : 'landscape'} pages of ${turned} section${plural(turned, '', 's')} (every page is ${paper.landscape ? 'landscape' : 'portrait'}, as the first section's are)`);
   if (lost.nested) notes.push(`${lost.nested} table${plural(lost.nested, '', 's')} inside another table, flattened into ${plural(lost.nested, 'its cell', 'their cells')} as text (each row's cells joined, rows separated by “;”), since Markdown tables can't hold tables`);
   if (lost.images) notes.push(`${lost.images} image${plural(lost.images, '', 's')} set inside text or a table${lost.formats.size ? ` or in a format browsers can't show (${[...lost.formats].join(', ')})` : ''} (add ${plural(lost.images, 'it', 'them')} with Figure)`);
   if (lost.drawings) notes.push(`${lost.drawings} text box${plural(lost.drawings, '', 'es')}, chart${plural(lost.drawings, '', 's')}, or grouped drawing${plural(lost.drawings, '', 's')}`);
