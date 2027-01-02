@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fixed: an import changed the article even when the site couldn't keep the new works** (Randal, 1 Jan 2027). Import
+  citations and Save without importing now give the site the works first and wait for its answer. If it fails, the article
+  stays as it was, and the writer is told why and can try again. A host's `onRecords` is now called before the text
+  changes. Tests: `importer.test.js`, `import-staging.check.cjs`.
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
   page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A
