@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Page setup for other apps** (asked for by docs.inator and test.inator). `createPageSetup` in `page-panel.js` is the Page
+  tab of Document settings as a panel: paper, orientation, margins, and the six header and footer places. The app supplies
+  the settings, the tokens, and the preview, and keeps Save and Print. Draft's own dialog is drawn by the same code and
+  hasn't changed. See `docs/page-setup.md` and `demo/page-setup`. Tests: `page-panel.test.js`, `page-panel.check.cjs`.
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
   page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A

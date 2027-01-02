@@ -777,6 +777,21 @@ Figure block's parse: its width, or a `width:` among the options it keeps as wri
 preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a style attribute), `figureWidthCSS(html)`
 (the same as print rules).
 
+### page-panel.js
+
+Page setup for another app ([page-setup.md](page-setup.md)).
+
+| Export | What it does |
+|---|---|
+| `createPageSetup(options)` | The panel: `{ element, value, problems, set, focus }` |
+| `pageProblems(page)` | What is wrong with a page's settings, `[{ path, message }]`; no window or document |
+
+### settings-row.js
+
+A setting's row, as Document settings and the page setup panel draw it: `rowParts(el, s, rid)` (badge, Reset, note, and
+hint), `simpleControl(el, s, parts, { rid, readable, changed })` (a choice, yes or no, count, word, length, or template),
+`rowElement(el, s, parts, kids)`, and `focusable(control)`.
+
 ### column-style.js
 
 The space and line between a section's columns (`gap:1cm`, `divider:yes` on a section break). `validGap(v)` (0, or a

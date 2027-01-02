@@ -14,6 +14,7 @@
 import { SETTINGS, LAYER_NAMES, BUNDLES, END_PARTS, describeDocument, getPath, withSetting, documentChanges, documentNames, captionSeparator, validValue, sameValue, shortValue, inTextKind, endOrder, appendicesMove } from './document.js';
 import { makeDisclosure } from './disclosure.js';
 import { pageSection } from './page-settings.js';
+import { rowParts, simpleControl, rowElement, focusable } from './settings-row.js';
 
 /**
  * The dialog's tabs, in order: the setting groups (document.js `group`) each holds, and the settings that go in a
@@ -141,8 +142,6 @@ const peekOf = (paths, settings) => paths.filter(p => SETTINGS.some(s => s.path 
   const s = SETTINGS.find(x => x.path === p);
   return `${s.short || s.label.toLowerCase()} ${show(getPath(settings, p), s)}`;
 }).join(' · ');
-// Help longer than this goes to hover (the row's title), and stays as the control's description for a screen reader.
-const LONG_HINT = 70;
 
 /**
  * Open the dialog.
@@ -210,46 +209,9 @@ export function openDocumentSettings(bridge) {
   const rows = new Map();
   const row = s => {
     const rid = `${id}-${s.path.replace(/\W/g, '-')}`;
-    const fromId = rid + '-from', hintId = rid + '-hint';
-    const from = el('span', { class: 'di-doc-badge', id: fromId, hidden: true });
-    const reset = el('button', { type: 'button', class: 'di-link-button di-doc-reset', text: 'Reset', hidden: true });
-    const note = el('p', { class: 'di-doc-note', hidden: true });
-    const long = s.hint && s.hint.length > LONG_HINT;
-    const hint = s.hint ? el('p', { class: long ? 'di-sr' : 'di-hint', id: hintId, text: s.hint }) : null;
-    const describedBy = [fromId, hint && hintId].filter(Boolean).join(' ');
-    const meta = el('span', { class: 'di-doc-meta' }, [from, reset]);
-    const head = label => el('div', { class: 'di-doc-head' }, [label, meta]);
+    const parts = rowParts(el, s, rid), { from, reset, note, hint, describedBy, meta, head } = parts;
     let control, read, write, extra = null, kids;
-    if (s.type === 'choice' && s.choices.length <= 2) {
-      // A pair of choices: radios, in a fieldset of their own so a screen reader names the question.
-      const radios = s.choices.map((c, i) => {
-        const r = el('input', { type: 'radio', name: rid, id: `${rid}-${i}`, value: String(c.value), disabled: !readable });
-        r.addEventListener('change', () => changed(s, c.value));
-        return { r, c, label: el('label', { for: `${rid}-${i}`, class: 'di-doc-radio' }, [r, document.createTextNode(' ' + c.label)]) };
-      });
-      control = el('fieldset', { class: 'di-doc-choice', 'aria-describedby': describedBy }, [el('legend', { class: 'di-doc-legend' }, [el('span', { text: s.label }), meta]), ...radios.map(x => x.label)]);
-      read = () => radios.find(x => x.r.checked)?.c.value;
-      write = v => radios.forEach(x => { x.r.checked = x.c.value === v; });
-      kids = [control, hint, note];
-    } else if (s.type === 'flag') {
-      // A part that counts or not: a checkbox, its label beside it.
-      control = el('input', { type: 'checkbox', id: rid, 'aria-describedby': describedBy, disabled: !readable });
-      control.addEventListener('change', () => changed(s, control.checked));
-      read = () => control.checked;
-      write = v => { control.checked = v === true; };
-      kids = [head(el('label', { for: rid, class: 'di-doc-check' }, [control, document.createTextNode(' ' + s.label)])), hint, note];
-    } else if (s.type === 'count') {
-      control = el('input', { type: 'number', id: rid, class: 'di-short', min: String(s.min || 0), max: String(s.max), step: '1', inputmode: 'numeric', placeholder: s.min ? String(s.default) : 'None', 'aria-describedby': describedBy, disabled: !readable });
-      control.addEventListener('input', () => {
-        const t = control.value.trim(), v = t === '' ? (s.min ? s.default : 0) : Number(t);
-        if (!validValue(s, v)) { note.textContent = s.min ? `A whole number, ${s.min} or more.` : 'A whole number, 0 or more (0 for none).'; note.hidden = false; control.setAttribute('aria-invalid', 'true'); return; }
-        control.removeAttribute('aria-invalid');
-        changed(s, v);
-      });
-      read = () => (control.value.trim() === '' ? (s.min ? s.default : 0) : Number(control.value));
-      write = v => { if (read() !== v) control.value = v ? String(v) : ''; };
-      kids = [head(el('label', { for: rid, text: s.label })), control, hint, note];
-    } else if (s.path === 'bundle') {
+    if (s.path === 'bundle') {
       // Start from: the bundles, and, once a setting a bundle set is changed, "APA 7 (customized)" (selected) with
       // "APA 7" beside it, which puts the bundle's values back after a confirm. The options are redrawn by sync().
       control = el('select', { id: rid, 'aria-describedby': describedBy, disabled: !readable });
@@ -267,13 +229,6 @@ export function openDocumentSettings(bridge) {
       read = () => shown[control.selectedIndex]?.value;
       write = () => draw(resolved());
       kids = [head(el('label', { for: rid, text: s.label })), control, hint, note];
-    } else if (s.type === 'choice') {
-      control = el('select', { id: rid, 'aria-describedby': describedBy, disabled: !readable }, s.choices.map(c => el('option', { value: String(c.value), text: c.label })));
-      control.addEventListener('change', () => changed(s, s.choices[control.selectedIndex].value));
-      read = () => s.choices[control.selectedIndex]?.value;
-      write = v => { const i = s.choices.findIndex(c => c.value === v); if (i >= 0) control.selectedIndex = i; };
-      if (s.path === 'citations.style') extra = el('p', { class: 'di-hint di-doc-intext', id: rid + '-intext' });
-      kids = [head(el('label', { for: rid, text: s.label })), control, extra, hint, note];
     } else if (s.type === 'set') {
       // Checkboxes, one per part, in a fieldset that names the question.
       const boxes = s.items.map((it, i) => {
@@ -316,23 +271,8 @@ export function openDocumentSettings(bridge) {
       control = list;
       kids = [head(el('span', { class: 'di-doc-label', id: labelId, text: s.label })), list, hint, note];
     } else {
-      const listId = rid + '-list';
-      const list = el('datalist', { id: listId }, (s.suggestions || []).filter(Boolean).map(w => el('option', { value: w })));
-      // A word, a length (page.margin.*), or a header or footer's template (page.header.*, page.footer.*).
-      control = el('input', { type: 'text', id: rid, class: s.type === 'template' ? 'di-slot-input' : 'di-short', list: s.suggestions ? listId : null, maxlength: String(s.max), autocomplete: 'off',
-        spellcheck: s.type === 'template' ? 'true' : 'false', placeholder: s.placeholder || null, 'aria-describedby': describedBy, disabled: !readable });
-      control.addEventListener('input', () => {
-        const v = s.type === 'length' ? control.value.trim().replace(/(\d)\s+(?=[a-z]+$)/, '$1') : control.value;   // "11 in" is 11in
-        if (!validValue(s, v)) {
-          note.textContent = s.range ? 'From 2in (50mm) to 393in (10 meters), with its unit: 11in, 28cm, or 280mm.' : s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
-          note.hidden = false; control.setAttribute('aria-invalid', 'true'); return;
-        }
-        control.removeAttribute('aria-invalid');
-        changed(s, v);
-      });
-      read = () => control.value;
-      write = v => { if (control.value !== v) control.value = v; };
-      kids = [head(el('label', { for: rid, text: s.label })), control, list, hint, note];
+      ({ control, read, write, kids } = simpleControl(el, s, parts, { rid, readable, changed }));
+      if (s.path === 'citations.style') { extra = el('p', { class: 'di-hint di-doc-intext', id: rid + '-intext' }); kids.splice(2, 0, extra); }
     }
     reset.addEventListener('click', () => {
       draft = withSetting(draft, s.path, undefined);
@@ -343,10 +283,8 @@ export function openDocumentSettings(bridge) {
       (rows.get(s.path).focusable() || save).focus();
     });
     rows.set(s.path, { s, from, reset, note, write, read, control, extra,
-      focusable: () => (control.tagName === 'FIELDSET' ? control.querySelector('input:checked') || control.querySelector('input') : control.tagName === 'OL' ? control.querySelector('button:not([disabled])') : control) });
-    const div = el('div', { class: 'di-doc-row' + (s.type === 'flag' ? ' di-doc-flag' : ''), 'data-path': s.path }, kids.filter(Boolean));
-    if (long) div.title = s.hint;
-    return div;
+      focusable: () => focusable(control) });
+    return rowElement(el, s, parts, kids);
   };
 
   // The bundle in the General tab: what it sets, and what was changed since.
