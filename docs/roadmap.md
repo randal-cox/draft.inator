@@ -64,7 +64,9 @@ Kept for later, not in 0.7.5:
 
 Import and export, and other people's changes.
 
-- [ ] Suggestions (track changes): `{suggest id:…}`, accept and reject, Google suggestions imported as these.
+- [x] Suggestions (track changes): accept and reject, Google and Word suggestions imported as these. Kept with the
+      comments rather than in a `{suggest id:…}` tag, so the words proposed are never in the article.
+- [ ] Suggesting mode: type in the text as usual, and every edit becomes a suggestion.
 - [ ] Comment roles (others' threads resolve-only once hosts pass roles) and reviewer responses.
 - [ ] Google Docs import, the big push, building on 0.6.1's round two (#162).
 - [ ] A Google Doc's comments and version history (Randal, 1 Jan 2027: "powerful for proving who contributed"; #194).

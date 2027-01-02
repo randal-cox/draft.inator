@@ -19,7 +19,7 @@ test('the menus and rows, drawn from the one layout', () => {
   assert.deepEqual(['align-left', 'align-center', 'align-right', 'align-none'].map(id => commandDef(id).label), ['Left', 'Center', 'Right', 'No alignment']);
   assert.equal(show(layoutFor('insert', 'row')), 'equation figure table | footnote citation reference comment | rule break-page space line-break box | edit');
   assert.equal(show(layoutFor('insert', 'menu')),
-    'equation figure table | footnote citation reference comment | access | rule break[break-page break-column break-section break-wrap] '
+    'equation figure table | footnote citation reference comment suggest | access | rule break[break-page break-column break-section break-wrap] '
     + 'space line-break special[soft-hyphen nb-hyphen] '
     + 'slot[slot-header-left slot-header-center slot-header-right slot-footer-left slot-footer-center slot-footer-right] box | edit');
   // Header or footer ▸ is the menu's only (Pages layout): never a button, nor offered in Customize….
@@ -35,9 +35,9 @@ test('the menus and rows, drawn from the one layout', () => {
 test('what the editor doesn\'t offer is left out, with its group and submenu when they\'re left empty', () => {
   const off = new Set(['equation', 'figure', 'table', 'break-page', 'break-column', 'break-section', 'break-wrap', 'rule', 'box', 'space', 'line-break', 'soft-hyphen', 'nb-hyphen']);
   const has = id => !off.has(id) && !id.startsWith('slot-');
-  assert.equal(show(layoutFor('insert', 'menu', { has })), 'footnote citation reference comment | access | edit');
+  assert.equal(show(layoutFor('insert', 'menu', { has })), 'footnote citation reference comment suggest | access | edit');
   // Access… (#134) is the menu's only, there with the app's access conditions (needs: 'access'); its group goes with it.
-  assert.equal(show(layoutFor('insert', 'menu', { has: id => has(id) && id !== 'access' })), 'footnote citation reference comment | edit');
+  assert.equal(show(layoutFor('insert', 'menu', { has: id => has(id) && id !== 'access' })), 'footnote citation reference comment suggest | edit');
   assert.equal(show(layoutFor('insert', 'row', { has })), 'footnote citation reference comment | edit');
 });
 
@@ -154,7 +154,7 @@ test('guard: every command that can be a button reaches a row or Customize toolb
   reg.define({ id: 'host-tool', label: 'Host tool' });
   const extra = reg.extra();
   const buttons = reg.list().filter(c => !c.menuOnly).map(c => c.id);
-  const optional = ['space', 'line-break', 'box', 'rule', 'break-page', 'equation', 'comment'];
+  const optional = ['space', 'line-break', 'box', 'rule', 'break-page', 'equation', 'comment', 'suggest'];
   for (let mask = 0; mask < 1 << optional.length; mask++) {
     const off = new Set(optional.filter((_, i) => mask & (1 << i)));
     const has = id => !off.has(id);

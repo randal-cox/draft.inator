@@ -2,6 +2,7 @@
 //   openNewComment   Insert → Comment… (⌘⌥M, Ctrl+Alt+M): the selected words, a box for the first message, Comment.
 //   openThread       a highlighted stretch, a comment chip, or a row of the list: the messages, a Reply box,
 //                    Resolve or Reopen, and Delete thread.
+//   openSuggest      Insert → Suggest a change…: the selected words in a box to edit, and why (suggest.js).
 //   openCommentsList Tools → Comments…, or the status line's "3 comments": a button bar, a filter, Urgent only and
 //                    Show resolved (toggle buttons), and the list; Copy report; Go through them.
 //   openCommentWalk  the comments bar (not a dialog), above the text: one open comment at a time, its words selected,
@@ -13,10 +14,12 @@
 // bridge does, through comments.js. Plain browser JavaScript, no inline handlers, no style attributes (positions are
 // set through the CSSOM, which a strict security policy allows).
 
-import { threadSummary, whenText, countText, commentsReport, parseMessage, messagePlain, URGENT } from './comments.js';
+import { threadSummary, whenText, countText, commentsReport, parseMessage, messagePlain, suggestSays, decidedAs, URGENT } from './comments.js';
+import { suggestionParts } from './suggest.js';
 import { personOf } from './people.js';
 
 let uid = 0;
+const cap = s => s[0].toUpperCase() + s.slice(1);
 
 /**
  * A message's Markdown (the safe subset parseMessage reads) as DOM nodes: one <p> per paragraph, with <em>, <strong>,
@@ -79,6 +82,16 @@ export function authorNode(bridge, by, actor, nameTag = 'strong') {
   const p = (bridge.person || (b => personOf(b, null, actor)))(by, actor);
   const name = bridge.el(nameTag, { class: 'di-comment-author', text: p.name });
   return bridge.el('span', { class: 'di-comment-who' }, [avatarNode(p), name, p.model && bridge.el('span', { class: 'di-sr', text: ' (model)' })].filter(Boolean));
+}
+
+/**
+ * What a suggestion changes, to look at: the words taken out struck through, the new ones underlined, the rest plain.
+ * A screen reader gets it in a sentence instead.
+ */
+export function changeNode(bridge, { was, text }, { said = true } = {}) {
+  const { el } = bridge;
+  const nodes = suggestionParts(was, text).map(p => (p.type === 'same' ? document.createTextNode(p.text) : el(p.type, { text: p.text })));
+  return el('div', { class: 'di-suggest-change' }, [said && el('span', { class: 'di-sr', text: suggestSays({ was, text }, 400) }), el('span', { 'aria-hidden': 'true' }, nodes)].filter(Boolean));
 }
 
 // A small toggle button (aria-pressed), styled like the bar's Copy report: Mark urgent, Urgent only, Show resolved.
@@ -169,10 +182,52 @@ export function openNewComment(bridge) {
 }
 
 /**
+ * Insert → Suggest a change…: the selected words (as Markdown) in a box to edit, and a reason if there is one. Nothing
+ * changes in the article until someone accepts it.
+ * @param {object} bridge  As openNewComment's, with `was` (the words selected, '' at a point) and add(to, why, name) →
+ *   { id } | { error }.
+ */
+export function openSuggest(bridge) {
+  const { el } = bridge, was = bridge.was;
+  const s = shell(bridge, 'di-suggest-new', was ? 'Suggest a change' : 'Suggest words to add');
+  const box = el('textarea', { id: `di-cm-${s.n}-to`, rows: String(Math.min(10, Math.max(3, Math.ceil(was.length / 60) + 1))) });
+  box.value = was;
+  const why = el('input', { type: 'text', id: `di-cm-${s.n}-why`, autocomplete: 'off' });
+  for (const b of [box, why]) bridge.writingBox?.(b);
+  const shows = el('div', { class: 'di-suggest-shows', 'aria-hidden': 'true' });
+  const name = nameField(bridge, s.n), error = el('p', { class: 'di-error', role: 'alert' });
+  const cancel = el('button', { type: 'button', class: 'di-quiet', text: 'Cancel' });
+  const ok = el('button', { type: 'submit', class: 'di-primary', text: 'Suggest' });
+  const hint = el('p', { class: 'di-hint', id: `di-cm-${s.n}-hint`, text: was ? 'Edit the words, or clear the box to suggest taking them out. The article stays as it is until someone accepts.' : 'They go in at the cursor if someone accepts. Until then the article stays as it is.' });
+  box.setAttribute('aria-describedby', hint.id);
+  const form = el('form', { method: 'dialog' }, [s.h2, el('label', { for: box.id, text: was ? 'The words, as you would have them' : 'The words to add' }), box, hint, shows,
+    el('label', { for: why.id, text: 'Why (optional)' }), why, name && name.row, error, el('div', { class: 'di-actions' }, [el('span', { class: 'di-spacer' }), cancel, ok])].filter(Boolean));
+  s.dialog.append(form);
+  const draw = () => { const on = box.value !== was; shows.hidden = !on; ok.disabled = !on; shows.replaceChildren(...(on ? [changeNode(bridge, { was, text: box.value }, { said: false })] : [])); };
+  box.addEventListener('input', () => { error.textContent = ''; draw(); });
+  cancel.addEventListener('click', () => s.close());
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const who = nameNow(bridge, name);
+    if (!who) { error.textContent = 'Give your name.'; name?.show(); name?.input.focus(); return; }
+    const r = bridge.add(box.value, why.value, who);
+    if (r.error) { error.textContent = r.error; box.focus(); return; }
+    if (name) bridge.rememberName(who);
+    s.close({ focus: false });
+    bridge.announce('Suggestion added. The article is unchanged until it is accepted.');
+    bridge.focus();
+  });
+  draw();
+  s.show(box);
+  return s.dialog;
+}
+
+/**
  * A thread: its words, messages, Reply, Resolve or Reopen, and Delete thread.
  * @param {object} bridge  { el, root, who(), rememberedName(), rememberName(name), thread(id) → thread | null,
  *   quote(thread), reply(id, words, name), resolve(id, resolved, name), remove(id), tag(id, tag, on), goTo(id),
- *   announce, focus, canDelete?, person?, icon?, writingBox? }. Each action returns { error } or {}.
+ *   announce, focus, canDelete?, person?, icon?, writingBox?; and for suggestions, accept(id, name, force) and
+ *   reject(id, name), left out where the reader may not decide them }. Each action returns { error } or {}.
  * @param {string} id
  */
 export function openThread(bridge, id) {
@@ -189,6 +244,10 @@ export function openThread(bridge, id) {
   const live = el('p', { class: 'di-sr', role: 'status', 'aria-live': 'polite' });
   const replyB = el('button', { type: 'submit', class: 'di-primary', text: 'Reply' });
   const resolveB = el('button', { type: 'button', class: 'di-quiet' });
+  // A suggestion is decided, not resolved: Accept puts its words in, Reject leaves the article's.
+  const acceptB = el('button', { type: 'button', class: 'di-primary', text: 'Accept' }), rejectB = el('button', { type: 'button', class: 'di-quiet', text: 'Reject' });
+  const change = el('div', { class: 'di-suggest-of', hidden: true });
+  let force = false;
   const goB = el('button', { type: 'button', class: 'di-quiet', text: 'Show in the text' });
   const deleteB = el('button', { type: 'button', class: 'di-quiet di-comment-delete', text: 'Delete thread…' });
   const closeB = el('button', { type: 'button', class: 'di-quiet', text: 'Close' });
@@ -197,18 +256,24 @@ export function openThread(bridge, id) {
     el('button', { type: 'button', class: 'di-danger', text: 'Delete' }), el('button', { type: 'button', class: 'di-quiet', text: 'Keep it' })]);
   const [sureYes, sureNo] = sure.querySelectorAll('button');
   const form = el('form', { method: 'dialog', class: 'di-comment-reply' }, [el('label', { for: box.id, text: 'Reply' }), box, name && name.row, error,
-    el('div', { class: 'di-actions' }, [deleteB, goB, resolveB, el('span', { class: 'di-spacer' }), closeB, replyB])].filter(Boolean));
-  s.dialog.append(s.h2, quote, el('div', { class: 'di-comment-head' }, [state, urgent]), list, form, sure, live);
+    el('div', { class: 'di-actions' }, [deleteB, goB, resolveB, el('span', { class: 'di-spacer' }), closeB, replyB, rejectB, acceptB])].filter(Boolean));
+  s.dialog.append(s.h2, quote, change, el('div', { class: 'di-comment-head' }, [state, urgent]), list, form, sure, live);
 
   function draw() {
     const t = bridge.thread(id);
     if (!t) { s.close(); bridge.announce('That comment is gone.'); return null; }
     const q = bridge.quote(t);
-    quote.hidden = !q; quote.textContent = q;
-    s.h2.textContent = t.anchor ? (t.anchor.point ? 'Comment at a point' : 'Comment') : 'Comment (its words were deleted)';
+    const sg = t.suggest, deciding = !!sg && t.open;
+    quote.hidden = !q || !!sg; quote.textContent = q;
+    change.hidden = !sg; change.replaceChildren(...(sg ? [changeNode(bridge, sg)] : []));
+    acceptB.hidden = !deciding || !bridge.accept; rejectB.hidden = !deciding || !bridge.reject;
+    resolveB.hidden = deciding || !!sg?.accepted;
+    replyB.className = acceptB.hidden ? 'di-primary' : 'di-quiet';
+    s.h2.textContent = sg ? (t.anchor ? 'Suggested change' : 'Suggested change (its words were deleted)') : t.anchor ? (t.anchor.point ? 'Comment at a point' : 'Comment') : 'Comment (its words were deleted)';
     state.textContent = t.open ? `Open · ${t.messages.length} message${t.messages.length === 1 ? '' : 's'}`
-      : `Resolved by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ' (when isn\'t known)'}`;
+      : `${cap(decidedAs(t))} by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ' (when isn\'t known)'}`;
     state.classList.toggle('di-comment-resolved', !t.open);
+    if (deciding) state.textContent = bridge.accept ? 'Open · the article keeps its own words until you accept' : 'Open · waiting for someone to accept or reject it';
     list.replaceChildren(...t.messages.map(m => el('li', { class: 'di-comment-message' }, [
       el('p', { class: 'di-comment-meta' }, [authorNode(bridge, m.by || 'Someone', m.actor), document.createTextNode(' · '), el('time', { datetime: m.at, text: whenText(m.at) })]),
       el('div', { class: 'di-comment-text' }, messageNodes(m.text))])));
@@ -240,6 +305,22 @@ export function openThread(bridge, id) {
     draw(); const said = on ? 'Marked urgent.' : 'No longer urgent.'; live.textContent = said; bridge.announce(said);
   });
   if (!bridge.tag) urgent.hidden = true;
+  const decide = (fn, said) => {
+    error.textContent = '';
+    const who = nameNow(bridge, name);
+    if (!who) { error.textContent = 'Give your name first.'; name?.show(); name?.input.focus(); return; }
+    const r = fn(who);
+    if (r && r.error) {
+      error.textContent = r.error;
+      // The words changed since: say so, and let the reader say again that it should go in.
+      if (r.stale && bridge.thread(id)?.anchor) { force = true; acceptB.textContent = 'Replace them anyway'; error.textContent += ` Now: “${bridge.quote(bridge.thread(id))}”.`; }
+      return;
+    }
+    if (name) bridge.rememberName(who);
+    s.close(); bridge.announce(said);
+  };
+  acceptB.addEventListener('click', () => decide(who => bridge.accept(id, who, force), 'Accepted. The words are in the article.'));
+  rejectB.addEventListener('click', () => decide(who => bridge.reject(id, who), 'Rejected. The article is unchanged.'));
   // Resolving is the end of a thread: the dialog closes with it (Randal, round 3). Reopening keeps it open, to reply.
   resolveB.addEventListener('click', () => {
     const t = bridge.thread(id), resolving = !!t?.open;
@@ -258,8 +339,9 @@ export function openThread(bridge, id) {
     s.close(); bridge.announce('Thread deleted.');
   });
   if (!bridge.canDelete) deleteB.hidden = true;
-  if (!draw()) return null;
-  s.show(box);
+  const t0 = draw();
+  if (!t0) return null;
+  s.show(t0.suggest && t0.open ? s.h2 : box);
   return s.dialog;
 }
 
@@ -290,7 +372,7 @@ export function openCommentsList(bridge) {
   function draw() {
     const all = bridge.threads(), want = filter.value.trim().toLowerCase();
     const shown = all.filter(t => (resolved.pressed() || t.open) && (!urgentOnly.pressed() || t.urgent) &&
-      (!want || [bridge.quote(t), ...t.tags, ...t.messages.map(m => m.by + ' ' + m.text + ' ' + messagePlain(m.text))].join(' ').toLowerCase().includes(want)));
+      (!want || [bridge.quote(t), t.suggest?.text || '', ...t.tags, ...t.messages.map(m => m.by + ' ' + m.text + ' ' + messagePlain(m.text))].join(' ').toLowerCase().includes(want)));
     shownNow = () => shown;
     walkB.hidden = !shown.some(t => t.open && t.anchor);
     walkB.textContent = `Go through ${shown.filter(t => t.open && t.anchor).length} open`;
@@ -300,11 +382,11 @@ export function openCommentsList(bridge) {
       const first = m0 ? messagePlain(m0.text) : '';
       const b = el('button', { type: 'button', class: 'di-comment-row' + (t.open ? '' : ' di-comment-resolved') + (t.urgent ? ' di-comment-urgent' : ''), 'data-id': t.id }, [
         el('span', { class: 'di-comment-row-quote' }, [t.urgent && el('span', { class: 'di-comment-flag', title: 'Urgent' }, [bridge.icon?.('flag'), el('span', { class: 'di-sr', text: 'Urgent: ' })].filter(Boolean)),
-          document.createTextNode(t.anchor ? (t.anchor.point ? 'At a point' : `“${q}”`) : 'Its words were deleted')].filter(Boolean)),
+          t.suggest ? changeNode(bridge, t.suggest) : document.createTextNode(t.anchor ? (t.anchor.point ? 'At a point' : `“${q}”`) : 'Its words were deleted')].filter(Boolean)),
         m0 ? el('span', { class: 'di-comment-row-first' }, [authorNode(bridge, m0.by || 'Someone', m0.actor, 'span'),
           el('span', { class: 'di-comment-row-words', text: first.length > 90 ? first.slice(0, 89).trimEnd() + '…' : first })])
           : el('span', { class: 'di-comment-row-first', text: threadSummary(t, 90) }),
-        el('span', { class: 'di-comment-row-meta', text: [replies > 0 && `${replies} repl${replies === 1 ? 'y' : 'ies'}`, !t.open && `resolved by ${t.resolved.by}`, t.messages.length && whenText(t.messages[t.messages.length - 1].at)].filter(Boolean).join(' · ') })]);
+        el('span', { class: 'di-comment-row-meta', text: [replies > 0 && `${replies} repl${replies === 1 ? 'y' : 'ies'}`, !t.open && `${decidedAs(t)} by ${t.resolved.by}`, t.messages.length && whenText(t.messages[t.messages.length - 1].at)].filter(Boolean).join(' · ') })]);
       b.addEventListener('click', () => {
         const at = shown.indexOf(t), d = openThread(fromList, t.id);
         // Back in the list: on this row, or, when it's gone (resolved, with resolved hidden), the one that took its place.
@@ -358,9 +440,10 @@ export function openCommentWalk(bridge, id, { only = null } = {}) {
   const nextB = el('button', { type: 'button', class: 'di-quiet', text: 'Next' });
   const replyB = el('button', { type: 'button', class: 'di-quiet', text: 'Reply…' });
   const resolveB = el('button', { type: 'button', class: 'di-primary', text: 'Resolve', 'aria-describedby': pos.id });
+  const rejectB = el('button', { type: 'button', class: 'di-quiet', text: 'Reject', 'aria-describedby': pos.id, hidden: true });
   const doneB = el('button', { type: 'button', class: 'di-quiet', text: 'Done' });
   const element = el('div', { class: 'di-comment-walk', role: 'region', 'aria-label': 'Going through comments' },
-    [el('div', { class: 'di-comment-walk-text' }, [pos, words]), el('div', { class: 'di-actions' }, [prevB, nextB, replyB, resolveB, doneB]), live]);
+    [el('div', { class: 'di-comment-walk-text' }, [pos, words]), el('div', { class: 'di-actions' }, [prevB, nextB, replyB, rejectB, resolveB, doneB]), live]);
   let current = id;
   const keep = only ? new Set(only) : null;
   const open = () => bridge.threads().filter(t => t.open && t.anchor && (!keep || keep.has(t.id)));
@@ -373,13 +456,16 @@ export function openCommentWalk(bridge, id, { only = null } = {}) {
     const t = all[i];
     current = t.id;
     const q = bridge.quote(t), m0 = t.messages[0];
-    pos.textContent = `Comment ${i + 1} of ${all.length} open${t.urgent ? ' (urgent)' : ''}${q ? ` · on “${q.length > 60 ? q.slice(0, 59) + '…' : q}”` : ''}`;
+    const sg = t.suggest;
+    resolveB.textContent = sg ? 'Accept' : 'Resolve'; resolveB.hidden = !!sg && !bridge.accept; rejectB.hidden = !sg || !bridge.reject;
+    pos.textContent = `${sg ? 'Suggestion' : 'Comment'} ${i + 1} of ${all.length} open${t.urgent ? ' (urgent)' : ''}${q ? ` · on “${q.length > 60 ? q.slice(0, 59) + '…' : q}”` : ''}`;
     const first = m0 ? messagePlain(m0.text) : '';
     words.replaceChildren(...(m0 ? [authorNode(bridge, m0.by || 'Someone', m0.actor), document.createTextNode(`: ${first.length > 160 ? first.slice(0, 159).trimEnd() + '…' : first}`),
       t.messages.length > 1 ? document.createTextNode(` (${t.messages.length - 1} repl${t.messages.length === 2 ? 'y' : 'ies'})`) : null].filter(Boolean) : []));
+    if (sg) words.prepend(changeNode(bridge, sg));
     prevB.disabled = i === 0; nextB.disabled = i === all.length - 1;
     bridge.goTo(t.id);
-    if (focus) resolveB.focus();
+    if (focus) (resolveB.hidden ? replyB : resolveB).focus();
   }
   function step(d) {
     const all = open(), i = all.findIndex(t => t.id === current);
@@ -401,13 +487,20 @@ export function openCommentWalk(bridge, id, { only = null } = {}) {
   resolveB.addEventListener('click', () => {
     const who = bridge.who() || bridge.rememberedName?.() || '';
     if (!who) { replyB.click(); return; }   // no name known yet: the thread asks, once
-    const was = current, r = bridge.resolve(was, true, who);
-    if (r && r.error) { say(r.error); return; }
-    const left = open().length;
-    if (!left) { finish('Resolved. No open comments left.'); return; }
-    show(nextAfter(was));
-    say(`Resolved. ${left} open left. ${pos.textContent}`);
+    settle(who, bridge.thread(current)?.suggest ? 'Accepted' : 'Resolved');
   });
+  rejectB.addEventListener('click', () => {
+    const who = bridge.who() || bridge.rememberedName?.() || '';
+    if (who) settle(who, 'Rejected'); else replyB.click();
+  });
+  function settle(who, how) {
+    const was = current, r = how === 'Accepted' ? bridge.accept(was, who) : how === 'Rejected' ? bridge.reject(was, who) : bridge.resolve(was, true, who);
+    if (r && r.error) { say(r.error); if (r.stale) replyB.click(); return; }   // its words changed since: the thread asks
+    const left = open().length;
+    if (!left) { finish(`${how}. No open comments left.`); return; }
+    show(nextAfter(was));
+    say(`${how}. ${left} open left. ${pos.textContent}`);
+  }
   show(id, { focus: false });
   return { element, show, refresh: () => show(current, { focus: false }), close: () => element.remove(), focusFirst: () => resolveB.focus() };
 }
@@ -420,12 +513,13 @@ export function openCommentWalk(bridge, id, { only = null } = {}) {
  * `showResolved`. Text in math (MathML, SVG) isn't wrapped.
  * @param {ParentNode} root  The preview.
  * @param {Array<object>} threads  findComments' threads.
- * @param {{ showResolved?: boolean }} [o]
+ * @param {{ showResolved?: boolean, words?: boolean }} [o]  `words`: an open suggestion's own words shown after the ones
+ *   they would replace (Web only: on a page they would move the lines).
  */
-export function drawCommentMarks(root, threads, { showResolved = false } = {}) {
+export function drawCommentMarks(root, threads, { showResolved = false, words = false } = {}) {
   if (!root || !root.querySelector('.di-comment-anchor')) return 0;
   const byId = new Map(threads.map(t => [t.id, t]));
-  const label = t => (t ? `Comment, ${t.open ? 'open' : 'resolved'}${t.urgent ? ', urgent' : ''}: ${threadSummary(t, 100)}${t.messages.length > 1 ? `, ${t.messages.length - 1} repl${t.messages.length === 2 ? 'y' : 'ies'}` : ''}. Press Enter to open it.` : 'Comment');
+  const label = t => (t ? `${t.suggest ? 'Suggestion' : 'Comment'}, ${t.open ? 'open' : decidedAs(t)}${t.urgent ? ', urgent' : ''}: ${threadSummary(t, 100)}${t.messages.length > 1 ? `, ${t.messages.length - 1} repl${t.messages.length === 2 ? 'y' : 'ies'}` : ''}. Press Enter to open it.` : 'Comment');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   const active = [], jobs = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -447,6 +541,7 @@ export function drawCommentMarks(root, threads, { showResolved = false } = {}) {
       const t = byId.get(id), on = t && (t.open || showResolved);
       const mark = document.createElement('mark');
       mark.className = 'di-comment-mark' + (on ? '' : ' di-comment-quiet') + (t && !t.open ? ' di-comment-resolved' : '');
+      if (on && t.open && t.suggest) mark.classList.add('di-suggest-del');
       mark.dataset.diComment = id;
       if (on && !first.has(id)) { first.add(id); mark.tabIndex = 0; mark.setAttribute('role', 'button'); mark.setAttribute('aria-label', label(t)); if (t.urgent) mark.classList.add('di-comment-urgent'); }
       inner.replaceWith(mark); mark.append(inner); inner = mark;
@@ -459,6 +554,15 @@ export function drawCommentMarks(root, threads, { showResolved = false } = {}) {
     if (on) { span.tabIndex = 0; span.setAttribute('role', 'button'); span.setAttribute('aria-label', label(t)); }
     count++;
   }
+  if (words) for (const t of threads) {
+    if (!t.open || !t.suggest?.text) continue;
+    const at = [...root.querySelectorAll(`[data-di-comment="${CSS.escape(t.id)}"]`)].filter(n => ['end', 'point'].includes(n.dataset.diEdge)).pop();
+    if (!at) continue;
+    const ins = document.createElement('ins'), said = messagePlain(t.suggest.text);
+    ins.className = 'di-suggest-ins'; ins.setAttribute('aria-hidden', 'true');   // the mark's name says it
+    ins.textContent = said.length > 300 ? said.slice(0, 299).trimEnd() + '…' : said;
+    at.after(ins);
+  }
   return count;
 }
 
@@ -468,17 +572,19 @@ export function drawCommentMarks(root, threads, { showResolved = false } = {}) {
  */
 export const PAGE_COMMENT_CSS = `
 .di-sheet mark.di-comment-mark:not(.di-comment-quiet) { background: rgb(234 179 8 / .22); box-shadow: inset 0 -1.5px #b7791f; cursor: pointer; position: relative; }
+.di-sheet mark.di-suggest-del { text-decoration: line-through; }
 .di-sheet mark.di-comment-mark.di-comment-resolved:not(.di-comment-quiet) { background: none; }
 .di-sheet .di-comment-point { position: relative; }
 .di-sheet .di-comment-point:not(.di-comment-quiet)::before { content: ""; position: absolute; left: -.35em; top: -.5em; width: .7em; height: .7em; border-radius: 50% 50% 50% 0; background: #b7791f; cursor: pointer; }
 .di-sheet .di-comment-urgent::after { content: "⚑"; position: absolute; left: -.3em; top: -.9em; color: #b3261e; font-size: .75em; line-height: 1; text-indent: 0; }
 .di-sheet mark.di-comment-mark.di-comment-on:not(.di-comment-quiet) { background: rgb(234 179 8 / .5); }
 .di-sheet .di-comment-mark:focus-visible, .di-sheet .di-comment-point:focus-visible { outline: 2px solid #1a56c4; outline-offset: 1px; }
-@media print { .di-sheet .di-comment-mark { background: none !important; box-shadow: none !important; } .di-sheet .di-comment-point::before, .di-sheet .di-comment-urgent::after { content: none !important; } }
+@media print { .di-sheet .di-comment-mark { text-decoration: none !important; background: none !important; box-shadow: none !important; } .di-sheet .di-comment-point::before, .di-sheet .di-comment-urgent::after { content: none !important; } }
 `;
 
 /** The preview without the editor's comment highlights: marks unwrapped, anchor and point spans removed. */
 export function unmarkComments(root) {
+  for (const n of root.querySelectorAll('ins.di-suggest-ins')) n.remove();
   for (const m of root.querySelectorAll('mark.di-comment-mark')) m.replaceWith(...m.childNodes);
   for (const s of root.querySelectorAll('.di-comment-anchor, .di-comment-point')) s.remove();
   root.normalize?.();

@@ -15,8 +15,8 @@
 //
 // Nothing here changes the text. Plain browser JavaScript, no inline handlers, no style attributes (positions are set
 // through the CSSOM).
-import { whenText } from './comments.js';
-import { messageNodes, authorNode } from './comments-dialog.js';
+import { whenText, decidedAs } from './comments.js';
+import { messageNodes, authorNode, changeNode } from './comments-dialog.js';
 
 /**
  * @param {{ at: number, height: number }[]} notes  In order; `at` is the top of the note's words.
@@ -53,12 +53,13 @@ export function noteNode(bridge, t, { full = false, number = null } = {}) {
     el('p', { class: 'di-note-who' }, [authorNode(bridge, m.by || 'Someone', m.actor), el('time', { datetime: m.at || '', text: whenText(m.at) })]),
     el('div', { class: 'di-note-text' }, messageNodes(m.text))]) : el('p', { class: 'di-note-more', text: `${all.length - 2} more ${all.length === 3 ? 'reply' : 'replies'}` }));
   const by = all[0]?.by || 'someone';
-  const state = [t.urgent && t.open && 'Urgent', !t.open && `Resolved${t.resolved?.by ? ` by ${t.resolved.by}` : ''}`].filter(Boolean).join(' · ');
-  return el('div', { class: 'di-margin-note' + (t.urgent && t.open ? ' di-note-urgent' : '') + (t.open ? '' : ' di-note-resolved'), role: 'group', 'aria-label': `Comment by ${by}`, 'data-di-comment': t.id }, [
+  const state = [t.urgent && t.open && 'Urgent', !t.open && `${decidedAs(t).replace(/^./, c => c.toUpperCase())}${t.resolved?.by ? ` by ${t.resolved.by}` : ''}`].filter(Boolean).join(' · ');
+  return el('div', { class: 'di-margin-note' + (t.urgent && t.open ? ' di-note-urgent' : '') + (t.open ? '' : ' di-note-resolved'), role: 'group', 'aria-label': `${t.suggest ? 'Suggestion' : 'Comment'} by ${by}`, 'data-di-comment': t.id }, [
     number && el('span', { class: 'di-note-number', text: String(number) }),
     state && el('p', { class: 'di-note-state', text: state }),
+    t.suggest && changeNode(bridge, t.suggest),
     ...some.map(message),
-    !full && el('button', { type: 'button', class: 'di-link-button di-note-reply', text: t.open ? 'Reply' : 'Open', 'aria-label': `${t.open ? 'Reply to' : 'Open'} the comment by ${by}` })
+    !full && el('button', { type: 'button', class: 'di-link-button di-note-reply', text: !t.open ? 'Open' : t.suggest ? 'Decide' : 'Reply', 'aria-label': `${!t.open ? 'Open' : t.suggest ? 'Decide on' : 'Reply to'} the ${t.suggest ? 'suggestion' : 'comment'} by ${by}` })
   ].filter(Boolean));
 }
 

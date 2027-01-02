@@ -201,7 +201,8 @@ export function parseStore(json) {
  *   start: number, end: number, inner: { start, end } }>, threads: Array<object>, store: object | null,
  *   tags: Array<{ start, end, raw, tag }>, problems: Array<object> }}
  *   Each thread: { id, messages: [{ by, at, text, actor?, … }], resolved: { by, at } | null, reopened, open: boolean,
- *   tags (its `tags`, strings only: [] for none), urgent (tags holds "urgent"),
+ *   tags (its `tags`, strings only: [] for none), urgent (tags holds "urgent"), suggest (the change it suggests,
+ *   { was, text, accepted, rejected }, or null: suggest.js),
  *   anchor (its anchor, or null: a thread whose anchors were deleted), data (the JSON object, as written) }, in the
  *   order of their anchors, then threads with none. `store`: { start, end, open, close, bodyStart, bodyEnd, json,
  *   data, error }.
@@ -251,7 +252,7 @@ export function findComments(text) {
     const resolved = t.resolved && typeof t.resolved === 'object' ? { by: str(t.resolved.by), at: str(t.resolved.at) } : null;
     const reopened = t.reopened && typeof t.reopened === 'object' ? { by: str(t.reopened.by), at: str(t.reopened.at) } : null;
     const tags = Array.isArray(t.tags) ? t.tags.filter(x => typeof x === 'string') : [];
-    return { id, messages, resolved, reopened, open: !resolved, tags, urgent: tags.includes(URGENT), anchor: anchors.find(a => a.id === id) || null, data: d ?? null };
+    return { id, messages, resolved, reopened, open: !resolved, tags, urgent: tags.includes(URGENT), suggest: readSuggest(t.suggest), anchor: anchors.find(a => a.id === id) || null, data: d ?? null };
   };
   const seen = new Set();
   for (const a of anchors) if (!seen.has(a.id)) { seen.add(a.id); threads.push(thread(a.id, data ? data[a.id] : undefined)); }
@@ -259,6 +260,15 @@ export function findComments(text) {
   return { anchors, threads, store: store || null, tags, problems };
 }
 const str = v => (v == null ? '' : String(v));
+/**
+ * A thread's suggested change (suggest.js): { was, text, accepted: { by, at } | null, rejected } or null when it has
+ * none, or one this can't read (kept as written, and the thread is then an ordinary comment).
+ */
+function readSuggest(s) {
+  if (!s || typeof s !== 'object' || typeof s.was !== 'string' || typeof s.text !== 'string') return null;
+  const who = d => (d && typeof d === 'object' ? { by: str(d.by), at: str(d.at) } : null);
+  return { was: s.was, text: s.text, accepted: who(s.accepted), rejected: who(s.rejected) };
+}
 
 /** The thread with this id (findComments' entry), or null. */
 export function threadOf(text, id) {
@@ -391,7 +401,7 @@ export function commentLeaks(output, source = '') {
   const outside = out.replace(HTML_CODE, ' ').replace(/(`+)[^`]*?\1/g, ' ');
   if (/\{[ \t\n]*comment[ \t\n]+threads[ \t\n]*\}/.test(outside)) leaks.push({ kind: 'store', message: 'The comment threads ({comment threads}) are in the output.' });
   for (const m of outside.matchAll(/\{[ \t\n]*comment(?=[ \t\n|}])[^{}\n]*\}/g)) { leaks.push({ kind: 'tag', message: `A comment tag is in the output: ${m[0].slice(0, 60)}` }); break; }
-  if (/\bdi-comment-(?:mark|point|anchor)\b|data-di-comment=/.test(out)) leaks.push({ kind: 'mark', message: 'The editor\'s comment highlights are in the output.' });
+  if (/\bdi-comment-(?:mark|point|anchor)\b|\bdi-suggest-(?:del|ins)\b|data-di-comment=/.test(out)) leaks.push({ kind: 'mark', message: 'The editor\'s comment highlights are in the output.' });
   if (source && hasComments(source)) {
     const article = stripComments(source);
     for (const t of findComments(source).threads) {
@@ -538,12 +548,22 @@ export function writeStore(text, data) {
   return (body ? body + '\n\n' : '') + STORE_OPEN + '\n' + formatStore(data) + '\n' + STORE_CLOSE + nl;
 }
 
+/** The store's data, a copy to change and hand to writeStore. Throws when the store can't be read. */
+export const readThreads = text => storeData(text);
 const storeData = text => { const { store } = findComments(text); if (store?.error) throw new Error(store.error); return structuredClone(store?.data || {}); };
 const person = by => (by && typeof by === 'object' ? { name: str(by.name).trim(), actor: by } : { name: str(by).trim(), actor: null });
-function message(by, text, at) {
+/** Who decided something, and when, as the store keeps it: { by, at }. */
+export function decision(by, at) {
+  const p = person(by);
+  if (!p.name) throw new Error('A name is needed for that.');
+  return { by: p.name, at: stamp(at || new Date()) };
+}
+/** One message, as the store keeps it. `empty`: it may have no words (a suggestion with no reason given). */
+export const messageOf = (by, text, at, { empty = false } = {}) => message(by, text, at, empty);
+function message(by, text, at, empty = false) {
   const p = person(by), words = str(text).replace(/\r\n?/g, '\n').trim();
   if (!p.name) throw new Error('A comment needs a name to go with it.');
-  if (!words) throw new Error('A comment needs some words.');
+  if (!words && !empty) throw new Error('A comment needs some words.');
   const m = { by: p.name, at: stamp(at || new Date()), text: words };
   if (p.actor && p.actor.id != null) m.actor = { id: str(p.actor.id), ...(p.actor.kind ? { kind: str(p.actor.kind) } : {}) };
   return m;
@@ -585,7 +605,12 @@ export function setResolved(text, id, resolved, { by, at } = {}) {
     const t = data[id] && typeof data[id] === 'object' ? data[id] : (data[id] = { messages: [] });
     const when = { by: p.name, at: stamp(at || new Date()) };
     if (resolved) { t.resolved = when; delete t.reopened; }
-    else { delete t.resolved; t.reopened = when; }
+    else {
+      // A suggestion: one rejected is open again; one accepted is in the text already.
+      if (t.suggest?.accepted) throw new Error('This suggestion was accepted, so its words are in the text. Suggest changing them back.');
+      if (t.suggest?.rejected) { t.suggest = { ...t.suggest }; delete t.suggest.rejected; }
+      delete t.resolved; t.reopened = when;
+    }
     return { text: writeStore(text, data) };
   } catch (e) { return { error: e.message }; }
 }
@@ -658,6 +683,11 @@ export function mergeStores(base = {}, mine = {}, theirs = {}) {
     let s = cm && ct ? (later(sm.resolved || sm.reopened, st.resolved || st.reopened) === (sm.resolved || sm.reopened) ? sm : st) : cm ? sm : ct ? st : state(b) || sm || st || {};
     delete merged.resolved; delete merged.reopened;
     merged.messages = [...keep, ...extra];
+    // A suggestion decided on either side is decided. Accepted wins over rejected: its words are in the text by then.
+    const sug = [m, t].map(x => x?.suggest).filter(x => x && typeof x === 'object');
+    const yes = sug.find(x => x.accepted), no = sug.find(x => x.rejected), undone = no && !yes && b?.suggest?.rejected && sug.some(x => !x.rejected);
+    if (yes) { merged.suggest = { ...merged.suggest, accepted: yes.accepted }; delete merged.suggest.rejected; s = { resolved: yes.accepted }; }
+    else if (no && !undone) { merged.suggest = { ...merged.suggest, rejected: no.rejected }; s = { resolved: no.rejected }; }
     Object.assign(merged, s);
     out[id] = merged;
   }
@@ -729,13 +759,13 @@ export function threadChanges(before, after) {
   const plain = m => cut(messagePlain(m.text), 80);
   for (const t of fb.threads) {
     if (!t.data && !t.messages.length) continue;   // an anchor with no thread, in both or only here: not a thread change
-    const o = ta.get(t.id), name = `Comment ${t.id}`;
+    const o = ta.get(t.id), name = `${t.suggest ? 'Suggestion' : 'Comment'} ${t.id}`;
     if (!o || (!o.data && !o.messages.length)) {
       const first = t.messages[0], quote = t.anchor ? quoteOf(String(after), t.anchor, 60) : '';
-      push(t.id, 'new', `New comment${first?.by ? ' by ' + first.by : ''}${quote ? ` on “${quote}”` : t.anchor?.point ? ' at a point' : ''}`, first ? plain(first) : '');
+      push(t.id, 'new', `New ${t.suggest ? 'suggestion' : 'comment'}${first?.by ? ' by ' + first.by : ''}${quote ? ` on “${quote}”` : t.anchor?.point ? ' at a point' : ''}`, [t.suggest && suggestSays(t.suggest), first && plain(first)].filter(Boolean).join(' '));
       const replies = t.messages.slice(1);
       if (replies.length) push(t.id, 'reply', `${name}: ${names([...new Set(replies.map(m => m.by || 'someone'))])} replied`, replies.map(plain).join(' / '));
-      if (t.resolved) push(t.id, 'resolved', `${name} resolved${t.resolved.by ? ' by ' + t.resolved.by : ''}`);
+      if (t.resolved) push(t.id, 'resolved', `${name} ${decidedAs(t)}${t.resolved.by ? ' by ' + t.resolved.by : ''}`);
       if (t.urgent) push(t.id, 'tag', `${name} marked urgent`);
       continue;
     }
@@ -743,7 +773,7 @@ export function threadChanges(before, after) {
     const added = t.messages.filter(m => !had.has(mkey(m))), gone = o.messages.filter(m => !has.has(mkey(m)));
     if (added.length) push(t.id, 'reply', `${name}: ${names([...new Set(added.map(m => m.by || 'someone'))])} ${added.length > 1 && new Set(added.map(m => m.by)).size === 1 ? `replied (${added.length})` : 'replied'}`, added.map(plain).join(' / '));
     if (gone.length) push(t.id, 'removed-message', `${name}: ${gone.length === 1 ? `a message by ${gone[0].by || 'someone'}` : `${gone.length} messages`} taken out`);
-    if (o.open && !t.open) push(t.id, 'resolved', `${name} resolved${t.resolved?.by ? ' by ' + t.resolved.by : ''}`);
+    if (o.open && !t.open) push(t.id, 'resolved', `${name} ${decidedAs(t)}${t.resolved?.by ? ' by ' + t.resolved.by : ''}`);
     else if (!o.open && t.open) push(t.id, 'reopened', `${name} reopened${t.reopened?.by ? ' by ' + t.reopened.by : ''}`);
     for (const g of t.tags.filter(x => !o.tags.includes(x))) push(t.id, 'tag', g === URGENT ? `${name} marked urgent` : `${name} tagged “${g}”`);
     for (const g of o.tags.filter(x => !t.tags.includes(x))) push(t.id, 'tag', g === URGENT ? `${name} no longer urgent` : `${name}: tag “${g}” taken off`);
@@ -912,9 +942,15 @@ export function setTag(text, id, tag, on) {
 /** A thread's first words, for lists and chips: "Mara Ellison: Twice, or three times?" (Markdown marks left out). */
 export function threadSummary(t, n = 80) {
   const m = t.messages[0];
-  if (!m) return 'A comment with no messages';
-  const words = messagePlain(m.text);
-  return `${m.by}: ${words.length > n ? words.slice(0, n - 1).trimEnd() + '…' : words}`;
+  if (!m && !t.suggest) return 'A comment with no messages';
+  const words = [t.suggest && suggestSays(t.suggest), m && messagePlain(m.text)].filter(Boolean).join(' ');
+  return `${m?.by || 'Someone'}: ${words.length > n ? words.slice(0, n - 1).trimEnd() + '…' : words}`;
+}
+
+/** What a suggestion does, in words: "Replace “lowest pews” with “front pews”." */
+export function suggestSays(s, n = 60) {
+  const q = x => `“${cut(x, n) || (x ? 'a space' : '')}”`;
+  return !s.was ? `Insert ${q(s.text)}.` : !s.text ? `Delete ${q(s.was)}.` : `Replace ${q(s.was)} with ${q(s.text)}.`;
 }
 
 /** The commented words (anchors and other tags taken out), cut to n characters. */
@@ -933,10 +969,14 @@ export function whenText(at) {
   return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** "3 comments", "1 comment" (open threads), with the resolved ones said after: "3 comments, 1 resolved". */
+/** How a thread that isn't open was closed: 'accepted', 'rejected', or 'resolved'. */
+export const decidedAs = t => (t.suggest?.accepted ? 'accepted' : t.suggest?.rejected ? 'rejected' : 'resolved');
+
+/** "3 comments", "1 comment" (open threads), then suggestions and the resolved ones: "3 comments, 2 suggestions, 1 resolved". */
 export function countText(threads) {
-  const open = threads.filter(t => t.open).length, done = threads.length - open;
-  return `${open} comment${open === 1 ? '' : 's'}${done ? `, ${done} resolved` : ''}`;
+  const open = threads.filter(t => t.open).length, done = threads.length - open, sug = threads.filter(t => t.open && t.suggest).length, notes = open - sug;
+  const said = [(notes || !sug) && `${notes} comment${notes === 1 ? '' : 's'}`, sug && `${sug} suggestion${sug === 1 ? '' : 's'}`].filter(Boolean).join(', ');
+  return said + (done ? `, ${done} resolved` : '');
 }
 
 /**
@@ -951,8 +991,8 @@ export function commentsReport(text, { title = 'Comments', date = '', resolved =
   return {
     title, date,
     sections: shown.map(t => ({
-      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `resolved by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ''}`}${t.urgent ? ', urgent' : ''})`,
-      rows: t.messages.map(m => [`${m.by}, ${whenText(m.at)}`, m.text.replace(/\s+/g, ' ')])
+      heading: `${t.anchor ? (t.anchor.point ? 'At a point' : `On “${quoteOf(text, t.anchor, 70)}”`) : 'Its text was deleted'} (${t.open ? 'open' : `${decidedAs(t)} by ${t.resolved.by || 'someone'}${t.resolved.at ? `, ${whenText(t.resolved.at)}` : ''}`}${t.urgent ? ', urgent' : ''})`,
+      rows: [...(t.suggest ? [['Suggestion', suggestSays(t.suggest, 400)]] : []), ...t.messages.filter(m => m.text || !t.suggest).map(m => [`${m.by}, ${whenText(m.at)}`, m.text.replace(/\s+/g, ' ')])]
     })),
     notes: [shown.length ? countText(shown) + '.' : 'No comments.']
   };

@@ -1873,6 +1873,21 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-editor .di-dialog.di-comment-list { width: min(40rem, calc(100vw - 32px)); }
 .di-comment-dialog .di-comment-quote { margin: 0 0 .6rem; padding: .35rem .7rem; border-left: 3px solid var(--di-comment-line); background: var(--di-comment);
   font: italic 1rem/1.4 var(--di-serif); }
+/* Suggested changes (suggest.js): words to take out struck through, words to put in underlined, never color alone. The
+   new words in the preview are the editor's only: nothing published has them. */
+.di-article mark.di-suggest-del { text-decoration: line-through; text-decoration-color: var(--di-del-ink); }
+.di-article ins.di-suggest-ins { background: var(--di-ins-bg); color: var(--di-ins-ink); text-decoration: underline; margin-left: .15em; padding: 0 .1em; }
+/* A word taken out and the one in its place don't touch. */
+.di-suggest-change del + ins { margin-left: .2em; }
+.di-editor .di-dialog.di-comment-thread { width: min(38rem, calc(100vw - 32px)); }
+.di-suggest-change { white-space: pre-wrap; overflow-wrap: anywhere; }
+.di-suggest-change del { background: var(--di-del-bg); color: var(--di-del-ink); text-decoration: line-through; }
+.di-suggest-change ins { background: var(--di-ins-bg); color: var(--di-ins-ink); text-decoration: underline; }
+.di-suggest-of, .di-suggest-shows { margin: 0 0 .6rem; padding: .45rem .7rem; max-height: 30vh; overflow: auto; border: 1px solid var(--di-line); border-radius: 6px; background: var(--di-surface); }
+.di-suggest-of[hidden], .di-suggest-shows[hidden] { display: none; }
+.di-comment-row .di-suggest-change { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-style: normal; }
+.di-margin-note .di-suggest-change { margin-bottom: .3rem; }
+@media print { .di-article ins.di-suggest-ins { display: none !important; } .di-article mark.di-suggest-del { text-decoration: none !important; } }
 .di-comment-dialog .di-comment-state { margin: 0 0 .5rem; color: var(--di-muted); font-size: .85rem; }
 .di-comment-dialog .di-comment-state.di-comment-resolved::before { content: "✓ "; }
 .di-comment-dialog .di-comment-messages { list-style: none; margin: 0 0 .75rem; padding: 0; max-height: 40vh; overflow: auto; }

@@ -12,6 +12,8 @@
 import { ommlToLatex, tidyLatex, text as symbolsToLatex } from './omml.js';
 import { attributeComment } from './people.js';
 import { validValue } from './document.js';
+import { writeStore, readThreads } from './comments.js';
+import { findSuggestions } from './suggest.js';
 
 /** The files in a zip, by name, as bytes (stored or deflated entries; enough for Office files). */
 export async function unzip(bytes) {
@@ -195,13 +197,13 @@ const href = u => String(u).trim().replace(/ /g, '%20').replace(/\(/g, '%28').re
  * Markdown from a .docx (Word's, Google Docs', or LibreOffice's).
  * @param {ArrayBuffer|Uint8Array} bytes
  * @param {{ parseXML?: (xml: string) => Document, mediaPath?: (name: string) => string, comments?: 'notes'|'threads',
- *   suggestions?: 'reject'|'accept'|'comments', commenters?: { aliases?, prefixes? }, people?: object|Function }} [options]
+ *   suggestions?: 'reject'|'accept'|'keep'|'comments', commenters?: { aliases?, prefixes? }, people?: object|Function }} [options]
  *   `commenters` and `people`: who each comment is from in the app's own people (people.js, attributeComment). `mediaPath` says where each picture will live ('image1.png'
  *   → '/uploads/paper-image1.png'); the figure tags name that path. `comments`: 'threads' writes the file's comments as
  *   comment anchors and threads (src/editor/comments.js); 'notes' (the default) only lists them in `comments`, for the
  *   import review. `suggestions` (tracked changes; Google Docs' suggestions): 'reject' (the default: the text as it was
- *   before them), 'accept', or 'comments' (as before them, each suggestion a comment thread; with `comments: 'threads'`
- *   only). Whichever, every suggestion is listed in `suggestions`: the editor asks which before the text goes in.
+ *   before them), 'accept', 'keep' (as before them, each one a suggestion to accept or reject here, suggest.js; with
+ *   `comments: 'threads'` only), or 'comments' (the same, as plain comments that say what was suggested). Whichever, every suggestion is listed in `suggestions`: the editor asks which before the text goes in.
  * @returns {Promise<{ markdown: string, equations: number, notes: string[], review: string[], carried: object,
  *   media: Array<{ path: string, name: string, type: string, bytes: Uint8Array }>,
  *   probable: Array<{ kind: 'figure'|'table', number: number, near?: number[], why: string }>,
@@ -399,7 +401,7 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       if (inserted && lastChange && lastChange.el === prevEl && lastChange.s.kind === 'delete' && lastChange.s.by === by) { s = lastChange.s; s.kind = 'replace'; s.text = words; }
       else { s = { kind: inserted ? 'insert' : 'delete', by, at, text: inserted ? words : '', was: inserted ? '' : words, context }; suggestions.push(s); }
       lastChange = { el: c, s };
-      const asComments = suggestionMode === 'comments' && threadsOn;
+      const asComments = ['keep', 'comments'].includes(suggestionMode) && threadsOn;
       const tid = () => { let t = suggestionThreads.find(x => x.s === s); if (!t) suggestionThreads.push(t = { id: `gs${suggestionThreads.length + 1}`, s }); return t.id; };
       if (suggestionMode === 'accept') { if (inserted) walk(c); return; }
       if (inserted) { if (asComments && s.kind === 'insert') pieces.push({ raw: `{comment point | id:${tid()}}` }); return; }
@@ -1130,7 +1132,9 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
       if (t.resolved) data[t.id].resolved = { ...UNKNOWN_RESOLVER };
     }
     const say = s => (s.kind === 'insert' ? `Suggested inserting “${s.text.trim()}”` : s.kind === 'delete' ? 'Suggested deleting this' : `Suggested replacing this with “${s.text.trim()}”`);
-    for (const { id, s } of suggestionThreads) data[id] = { messages: [{ by: s.by, at: stamp(s.at), text: say(s) }] };
+    // Kept: `was` is filled in from the finished Markdown, below.
+    for (const { id, s } of suggestionThreads) data[id] = suggestionMode === 'keep' ? { messages: [{ by: s.by, at: stamp(s.at), text: '' }], suggest: { was: '', text: escapeMd(s.text) } }
+      : { messages: [{ by: s.by, at: stamp(s.at), text: say(s) }] };
     blocks.push({ md: `{comment threads}\n${formatThreads(data)}\n{comment end}`, item: -1 });
   }
 
@@ -1215,12 +1219,17 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   const styles = [...unknownStyles.values()];
   if (styles.length) review.push(`paragraph style${plural(styles.length, '', 's')} the editor doesn't know (${andList(styles.map(s => `“${s.name}”`))}) came in as ordinary paragraphs`);
   if (suggestions.length) {
-    const how = suggestionMode === 'accept' ? 'accepted' : suggestionMode === 'comments' && threadsOn ? 'kept as comments' : 'left out (the text is as it was before them)';
+    const how = suggestionMode === 'accept' ? 'accepted' : suggestionMode === 'keep' && threadsOn ? 'kept, to accept or reject here' : suggestionMode === 'comments' && threadsOn ? 'kept as comments' : 'left out (the text is as it was before them)';
     review.push(`${suggestions.length} suggested change${plural(suggestions.length, '', 's')} ${how}`);
   }
   if (threads.length && !threadsOn) review.push(`${threads.length} comment${plural(threads.length, '', 's')} (listed in the review, not in the text)`);
   for (const [k, v] of Object.entries(made)) if (v) carried[k] = v;
   if (threadsOn && threads.length) carried.comments = threads.length;
   const comments = threads.map(({ messages, anchored, ...t }) => t);
+  if (suggestionMode === 'keep' && suggestionThreads.length && threadsOn) {
+    const data = readThreads(markdown);
+    for (const s of findSuggestions(markdown)) if (data[s.id] && s.now != null) data[s.id].suggest.was = s.now;
+    markdown = writeStore(markdown, data);
+  }
   return { markdown, equations, notes, review, carried, media, probable, boxes, comments, suggestions, styles, title, subtitle, titleBlock, page, aligned: lost.centered.slice() };
 }

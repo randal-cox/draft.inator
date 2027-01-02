@@ -32,7 +32,7 @@ For writers, the short version is in the [writer's guide](writers.md#from-google
 | Table of contents | left out, with a note ("use draft's own"): Google's (a content control marked "Table of Contents", holding a TOC field) and Word's TOC field alike |
 | A link to a heading in the document | `[text](#slug)`: the heading's anchor as hosts make them (its words in lower case, punctuation gone, spaces as hyphens; a repeated heading `-1`, `-2`). To a caption with a label, `{ref fig:N}` when its words are "Figure N", else `[text](#fig:N)`. To any other bookmark: its text, counted and named |
 | Comments, with replies and resolved state | comment threads (#143; see [Comments](#comments)) |
-| Suggestions (suggested edits) | asked about first: Accept all, Reject all, or (with comments) Keep as comments |
+| Suggestions (suggested edits) | asked about first: Accept all, Reject all, or (with comments) Keep as suggestions, each to accept or reject here |
 | A bordered paragraph, or a table of one cell | proposed as a `{box …}` in the review, with the file's border, color, and fill, and its bold first line as the title |
 | Quote styles (Word's Quote, Intense Quote) | `> …` |
 
@@ -120,7 +120,7 @@ Comments come from `word/comments.xml`; which is a reply to which, and which thr
 `{comment id:gc1}` … `{comment end | id:gc1}` round the commented words (a
 comment with no range is `{comment point | id:gc1}`), and every thread as JSON in `{comment threads}` … `{comment end}`
 at the very end of the text, written exactly as #143's `comments.js` writes it (`formatThreads`, checked against it).
-Imported ids are `gc1`, `gc2`, …; suggestions kept as comments are `gs1`, …; brought into an article that already has
+Imported ids are `gc1`, `gc2`, …; suggestions kept are `gs1`, …; brought into an article that already has
 some, they are renumbered past the article's own, and the threads join its store.
 
 The importer writes threads only where the editor has comments (a host can turn them off with `comments: false`), and
