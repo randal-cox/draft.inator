@@ -224,6 +224,11 @@ never turns them. What CSS can't mend is said before printing, in WebKit only an
 `paperToChoose`): a paper other than the locale's Letter or A4, and Landscape where the text flows onto the paper
 (`print.render`, or `print: { pages: false }`). Otherwise a landscape page prints as drawn pages from every view there.
 
+**File → Print across sheets…** (`tiles.js`) is shown where a page is larger than the locale's everyday paper, and where the
+editor prints its own drawn pages. It lays each page over several sheets at full size, overlapping, each cut only
+where it lies over another. Its lines, registration marks, and words are all in what is cut off or what the next sheet
+covers, so none is left once joined; only small gray corners stay, where the page ends. The choice is made each time and never saved.
+
 What prints, and how:
 
 | | On paper |

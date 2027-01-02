@@ -105,7 +105,7 @@ export function createPageSetup(o = {}) {
   const row = s => {
     const parts = rowParts(el, s, `${id}-${s.path.replace(/\W/g, '-')}`);
     parts.meta.hidden = true;   // where a value comes from, and Reset, are draft's own
-    const c = simpleControl(el, s, parts, { rid: `${id}-${s.path.replace(/\W/g, '-')}`, readable, changed });
+    const c = simpleControl(el, s, parts, { rid: `${id}-${s.path.replace(/\W/g, '-')}`, readable, changed, locale });
     // A value it doesn't take isn't passed on, but the app is told its Save should wait.
     c.control.addEventListener('input', () => { if (c.control.getAttribute('aria-invalid') === 'true') told(s.path); });
     rows.set(s.path, { s, note: parts.note, ...c });

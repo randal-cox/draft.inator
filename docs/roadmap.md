@@ -44,7 +44,7 @@ Who can see which words, and checking it. This is what is already built (Randal,
 A small release about the printed page (Randal, 1 Jan 2027).
 
 - [x] Landscape pages, and paper of any size, such as 11 × 13 inches (Randal, 1 Jan 2027). It adds to the data contract.
-- [ ] One large page printed across several sheets, to be joined (tiling; Randal, 1 Jan 2027).
+- [x] One large page printed across several sheets, to be joined (tiling; Randal, 1 Jan 2027).
 - [x] Column gap and divider line (Randal, 1 Jan 2027).
 - [x] The column line's own look: its thickness, style, and color (Randal, 1 Jan 2027).
 - [x] Column balancing.

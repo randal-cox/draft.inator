@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Print across sheets…: one large page on several sheets of everyday paper, to be joined** (Randal, 1 Jan 2027). It is in
+  the File menu where a page is larger than Letter or A4, such as 11 × 13 inches. Choose the sheets and the overlap; a
+  small drawing shows the pieces, and the dialog says how many sheets it takes. Each sheet is cut only where
+  it lies over another, along a dashed line; its edge goes on the other's solid line, and registration marks meet. All of
+  them are cut off or covered, so none is left, and the outside needs no cutting. Nothing is saved in the page. Tests:
+  `tiles.test.js`, `print-sheets.check.cjs`.
+- **A paper size or margin typed without its unit takes yours** (Randal, 2 Jan 2027): `11` is 11in in the US, and `28` is
+  28cm elsewhere. The box says so as you type, and the unit is always written. Tests: `pages.test.js`, `pages.check.cjs`.
 - **Saved drawings: an app can have its own kept drawing shown in place of a live one** (#154, for docs.inator). With
   `figures.savedSVG`, a sound saved figure stays the figure. The editor says what differs when the text's settings have
   changed, and says when a saved one isn't available instead of drawing it live unasked. **Compare…** shows both in the

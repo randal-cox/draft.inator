@@ -335,6 +335,10 @@
 .di-doc-dialog .di-doc-note { margin: 0; font-size: .8rem; color: var(--di-warn-ink); background: var(--di-warn-bg); border-left: 3px solid var(--di-warn-line); padding: .25rem .5rem; border-radius: 4px; }
 .di-doc-dialog .di-doc-warn { margin: 0; color: var(--di-warn-ink); background: var(--di-warn-bg); border: 1px solid var(--di-warn-line); padding: .5rem .7rem; border-radius: 6px; font-size: .88rem; }
 .di-editor .di-doc-dialog [aria-invalid="true"] { border-color: var(--di-error); }
+.di-editor dialog.di-doc-dialog input[type=text][aria-invalid="true"] { border-color: var(--di-error); box-shadow: 0 0 0 1px var(--di-error); }
+.di-doc-dialog .di-doc-unit { margin: .25rem 0 0; }
+.di-doc-dialog :is([data-path="page.width"], [data-path="page.height"]) { align-content: start; align-self: start; }
+.di-doc-dialog .di-doc-unit:empty { display: none; }
 .di-doc-dialog .di-doc-check { display: flex; gap: .45rem; align-items: center; font-weight: 600; }
 .di-editor .di-doc-dialog .di-doc-check input { width: auto; margin: 0; }
 .di-doc-dialog .di-doc-parts .di-doc-check { font-weight: 400; }
@@ -1168,6 +1172,13 @@
 .di-break-dialog .di-disclosure-body { gap: .5rem; padding-bottom: .7rem; }
 @media (max-width: 26rem) { .di-break-dialog .di-break-row { grid-template-columns: minmax(0, 1fr); } }
 .di-break-dialog .di-break-divider { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 .75rem; }
+/* Print across sheets (tiles.js). */
+.di-tiles-shown { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; }
+.di-tiles-picture { flex: none; width: 7rem; }
+.di-tiles-drawing { display: block; width: 100%; max-height: 9rem; }
+.di-tiles-drawing .di-tiles-page { fill: var(--di-surface); stroke: var(--di-muted); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.di-tiles-drawing line { stroke: var(--di-accent); stroke-width: 1.5px; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
+.di-tiles-says { margin: 0; }
 .di-editor .di-danger { color: var(--di-error, #b3261e); }
 
 /* Working signs: a small spinner beside "Bringing in …" and "Updating the preview…". Still for reduced motion. */

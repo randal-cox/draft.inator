@@ -25,6 +25,24 @@ export function lengthMM(v) {
   const m = /^(\d+(?:\.\d+)?|0)(mm|cm|in|pt|pc|px)?$/.exec(String(v ?? '').trim());
   return m ? +m[1] * (MM[m[2] || 'mm'] ?? 1) : null;
 }
+// Where lengths are in inches; everywhere else, metric (as column-style.js reads a gap).
+const INCHES = new Set(['US', 'LR']);
+/**
+ * A length as the writer typed it, as it is written: "11 in" is 11in, a decimal comma is a point, and a number alone
+ * gets the unit its writer would expect from the locale (Randal, 2 Jan 2027). A paper's side is in inches in the US, and
+ * elsewhere in centimeters under 100, else millimeters. A margin up to 3 is in inches or centimeters; more, in points
+ * or millimeters. The unit is always written, so the text means the same for everyone who opens it.
+ * @param {string} typed
+ * @param {string} [locale]  The writer's (navigator.language); metric when it names no country.
+ * @param {{ paper?: boolean }} [o]  `paper`: a paper's width or height, not a margin.
+ * @returns {{ value: string, guessed: boolean }}  `value` as typed when it isn't a length.
+ */
+export function readLength(typed, locale = '', { paper = false } = {}) {
+  const v = String(typed ?? '').trim().replace(/^(\d*),(\d)/, '$1.$2').replace(/^\./, '0.').replace(/(\d)\s+(?=[a-z]+$)/i, '$1').replace(/[a-z]+$/i, u => u.toLowerCase());
+  if (!/^\d+(?:\.\d+)?$/.test(v) || +v === 0) return { value: v, guessed: false };
+  const us = INCHES.has((/[-_]([a-z]{2})\b/i.exec(String(locale || ''))?.[1] || '').toUpperCase());
+  return { value: v + (paper ? (us ? 'in' : +v < 100 ? 'cm' : 'mm') : +v <= 3 ? (us ? 'in' : 'cm') : us ? 'pt' : 'mm'), guessed: true };
+}
 /**
  * The smallest and largest width or height a custom paper can have, in millimeters (about 2 inches, and 10 meters: a
  * long banner). It catches a slip such as 1100in, and stays where every browser still prints: Chrome's PDFs fail

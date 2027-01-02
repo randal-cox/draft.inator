@@ -405,3 +405,12 @@ test('Pages in columns: a box that doesn\'t fit goes on in the next column, and 
   const html = renderArticle(readFileSync(new URL('../demo/editor/sample-columns.md', import.meta.url), 'utf8'), { render }).html;
   assert.match(html, /<div class="di-columns di-columns-2">[\s\S]*<aside class="di-box[^"]*"[\s\S]*<\/aside>[\s\S]*<\/div>/);
 });
+
+test('a length typed without its unit gets the writer’s own: inches in the US, metric elsewhere', async () => {
+  const { readLength } = await import('../src/editor/document.js');
+  const paper = (v, l) => readLength(v, l, { paper: true }).value, margin = (v, l) => readLength(v, l).value;
+  assert.deepEqual(['11', '8.5', '.5', '210'].map(v => paper(v, 'en-US')), ['11in', '8.5in', '0.5in', '210in']);
+  assert.deepEqual(['28', '29,7', '210', '297'].map(v => paper(v, 'de-DE')), ['28cm', '29.7cm', '210mm', '297mm']);
+  assert.deepEqual([margin('1', 'en-US'), margin('54', 'en-US'), margin('2', 'fr-FR'), margin('18', 'en')], ['1in', '54pt', '2cm', '18mm']);
+  for (const [typed, v] of [['11 in', '11in'], ['28 CM', '28cm'], ['0', '0'], ['', ''], ['wide', 'wide'], ['11i', '11i']]) assert.deepEqual(readLength(typed, 'en-US', { paper: true }), { value: v, guessed: false }, typed);
+});

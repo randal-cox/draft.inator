@@ -1,6 +1,6 @@
 // One setting's row: its label, control, badge, Reset, hint, and note, as Document settings draws it (document-dialog.js)
 // and the page setup panel for other apps (page-panel.js). Plain browser JavaScript, no inline handlers.
-import { validValue } from './document.js';
+import { validValue, readLength } from './document.js';
 
 // Help longer than this goes to hover (the row's title), and stays as the control's description for a screen reader.
 const LONG_HINT = 70;
@@ -24,11 +24,12 @@ export function rowParts(el, s, rid) {
  * @param {Function} el  The editor's element maker.
  * @param {object} s  The setting (SETTINGS, document.js).
  * @param {object} parts  rowParts's.
- * @param {{ rid: string, readable: boolean, changed: (s: object, value: any) => void }} o  `changed` is called with each
+ * @param {{ rid: string, readable: boolean, locale?: string, changed: (s: object, value: any) => void }} o  `locale` says
+ *   which unit a length typed without one gets (default: the browser's). `changed` is called with each
  *   value the setting takes; one it doesn't take is marked, said in the note, and not passed on.
  * @returns {{ control: HTMLElement, read: () => any, write: (v: any) => void, kids: Array<Node|null> }}
  */
-export function simpleControl(el, s, { hint, note, describedBy, meta, head }, { rid, readable, changed }) {
+export function simpleControl(el, s, { hint, note, describedBy, meta, head }, { rid, readable, changed, locale = globalThis.navigator?.language || '' }) {
   let control, read, write, kids;
   if (s.type === 'choice' && s.choices.length <= 2) {
     // A pair of choices: radios, in a fieldset of their own so a screen reader names the question.
@@ -71,18 +72,25 @@ export function simpleControl(el, s, { hint, note, describedBy, meta, head }, { 
     // A word, a length (page.margin.*), or a header or footer's template (page.header.*, page.footer.*).
     control = el('input', { type: 'text', id: rid, class: s.type === 'template' ? 'di-slot-input' : 'di-short', list: s.suggestions ? listId : null, maxlength: String(s.max), autocomplete: 'off',
       spellcheck: s.type === 'template' ? 'true' : 'false', placeholder: s.placeholder || null, 'aria-describedby': describedBy, disabled: !readable });
+    // A length without its unit gets the writer's own, said beside it while typing and written in the box on leaving.
+    const lengthOf = () => readLength(control.value, locale, { paper: !!s.range });
+    const typed = () => (s.type === 'length' ? lengthOf().value : control.value);
+    const unit = s.type === 'length' ? el('p', { class: 'di-hint di-doc-unit', role: 'status' }) : null;
+    const sayUnit = () => { if (unit) { const r = lengthOf(); unit.textContent = r.guessed && validValue(s, r.value) ? `Read as ${r.value}.` : ''; } };
     control.addEventListener('input', () => {
-      const v = s.type === 'length' ? control.value.trim().replace(/(\d)\s+(?=[a-z]+$)/, '$1') : control.value;   // "11 in" is 11in
+      const v = typed();
+      sayUnit();
       if (!validValue(s, v)) {
-        note.textContent = s.range ? 'From 2in (50mm) to 393in (10 meters), with its unit: 11in, 28cm, or 280mm.' : s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
+        note.textContent = s.range ? 'From 2in (50mm) to 393in (10 meters), such as 11in, 28cm, or 280mm.' : s.type === 'length' ? 'A length, such as 20mm, 2cm, 0.75in, or 54pt; empty for the paper’s own.' : s.type === 'template' ? 'Too long, or not one line.' : s.empty ? 'Too long, or not one line.' : 'Needs a word: it can’t be empty.';
         note.hidden = false; control.setAttribute('aria-invalid', 'true'); return;
       }
       control.removeAttribute('aria-invalid');
       changed(s, v);
     });
-    read = () => control.value;
-    write = v => { if (control.value !== v) control.value = v; };
-    kids = [head(el('label', { for: rid, text: s.label })), control, list, hint, note];
+    if (unit) control.addEventListener('change', () => { if (validValue(s, typed())) control.value = typed(); sayUnit(); });
+    read = typed;
+    write = v => { if (typed() !== v) { control.value = v; sayUnit(); } };
+    kids = [head(el('label', { for: rid, text: s.label })), control, unit, list, hint, note];
   }
   return { control, read, write, kids };
 }

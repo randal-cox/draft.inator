@@ -601,12 +601,24 @@ of it is saved with the page.
 
 For a landscape page, or a paper of any size, click **Page…** too. Choose **Portrait** or **Landscape**; the small page
 turns as you do. For your own size, choose **Custom** under **Paper size**, and type a width and
-a height with their units, such as `11in` and `13in`, or `28cm`. Each can be from 2 inches (50 mm) to
+a height, such as `11in` and `13in`, or `28cm`. A number alone is read in your own units: `11` is 11 in in the US, and
+11 cm elsewhere. Each can be from 2 inches (50 mm) to
 10 meters (393 inches), for a poster or a banner. If the width is more than the height, the page is landscape. The whole
 document has one paper. To turn only some pages, for a wide table or figure, put a section break before them (Insert →
 Break, **Section break**), open **Orientation** in its dialog, and choose **Landscape** (`orientation:landscape`). A
 section that starts on the same page can't turn: under **The section starts**, choose **On a new page**. The next section
 break goes back to the document's own way.
+
+If your page is larger than your printer's paper, choose **File → Print across sheets…**. It prints each page in pieces on
+Letter, A4, or Legal, at full size. Start with the first sheet, and go along each row in turn:
+
+1. Cut the sheet along its dashed lines. There is one only where it lies over another sheet: on its left, above, or both.
+2. Lay the cut edge on the solid line of the sheet on its left, or above, so that the round marks and the words meet.
+3. Join them. What you covered is the overlap, which both sheets print, so there is room for glue or tape.
+
+The round marks and the lines all end up cut off or covered. You needn't cut the outside: it stays blank, with small gray
+corners where the page ends, in case you want it trimmed to size. A page in one row or one column has no round marks: match
+the cut edge, the solid line, and the words.
 
 Chrome, Edge, and Firefox take the paper from the page when you print. Safari doesn't, so there:
 
