@@ -4996,6 +4996,7 @@ export function mountEditor(root, options = {}) {
   function pagesArticle() {
     if (preview.classList.contains('di-updating')) render();
     const copy = preview.cloneNode(true);
+    copy.querySelectorAll('ins.di-suggest-ins').forEach(n => n.remove());   // words only suggested are never on a page
     const inspector = copy.querySelector(':scope > citation-inspector');
     if (inspector) inspector.replaceWith(...inspector.childNodes);
     copy.querySelectorAll('.di-here').forEach(n => n.classList.remove('di-here'));

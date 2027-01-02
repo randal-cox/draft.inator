@@ -152,6 +152,22 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
     await context.close();
   });
 
+  await check('never on a page: Print, Annotated, and what the printer gets have the article\'s own words', async () => {
+    const { page, context } = await open(browser, Q);
+    for (const view of ['Print', 'Annotated']) {
+      await page.locator(`.di-row-preview button[aria-label^="${view}"], .di-preview-tools button[aria-label^="${view}"], button[title^="${view}:"]:visible`).first().click({ timeout: 5000 });
+      await page.waitForFunction(() => document.querySelector('.di-pages')?.shadowRoot?.querySelector('.di-sheet')?.textContent.includes('bell tower'));
+      const t = await page.evaluate(() => [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheet')].map(s => s.textContent).join(' '));
+      assert.ok(t.includes('very old and very deep') && !/older than the bell|too low|far side/.test(t), view);
+    }
+    await shot(page, 'annotated');
+    await context.close();
+    const two = await open(browser, Q);
+    await two.page.emulateMedia({ media: 'print' });
+    assert.equal(await two.page.locator('.di-article ins.di-suggest-ins').first().isVisible(), false);
+    await two.context.close();
+  });
+
   await check('an HTML export holds nothing of them', async () => {
     const { page, context } = await open(browser, Q);
     const html = await page.evaluate(async () => { const { renderArticle } = await import(new URL('../../src/editor/editor.js', location.href)); return renderArticle(window.draftEditor.text, { render: s => s }).html; });
