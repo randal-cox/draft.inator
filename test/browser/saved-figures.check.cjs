@@ -18,6 +18,25 @@ const BASE = process.env.DRAFT_URL || 'http://localhost:8810/demo/editor/', SHOT
   await fig('same').waitFor({ state: 'attached' });
   const dialog = page.locator('dialog.di-jsfig-dialog');
   const bodyText = () => page.evaluate(() => window.draftEditor.text);
+  // As in Safari: no scroll anchoring, a click that doesn't move focus, and the cursor at the start of the text.
+  await page.evaluate(() => {
+    const st = new CSSStyleSheet(); st.replaceSync('* { overflow-anchor: none !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, st];
+    document.addEventListener('mousedown', e => { if (e.target.closest('.di-jsfig-saved-note button')) e.preventDefault(); }, true);
+  });
+  // Runs `act` from a figure's button; its figure must be where it was, at once and after, with focus still in it.
+  const stays = async (id, name, act) => {
+    await page.locator('.di-write .cm-content, .di-write textarea').filter({ visible: true }).first().click({ position: { x: 60, y: 20 } }); await page.waitForTimeout(600);
+    const pane = f => f.evaluate(x => { const r = x.closest('.di-read'); return [x.getBoundingClientRect().top - r.getBoundingClientRect().top, r.scrollTop, r.scrollHeight - r.clientHeight]; });
+    await fig(id).evaluate(x => x.scrollIntoView({ block: 'center' })); await page.waitForTimeout(400);
+    const was = await pane(fig(id));
+    await fig(id).getByRole('button', { name }).click(); await act();
+    for (const t of [60, 500, 900]) {
+      await page.waitForTimeout(t); const now = await pane(fig(id));
+      // At the very foot of the article the pane can't scroll further, so what is taken out there moves it a little.
+      assert.ok(Math.abs(now[0] - was[0]) <= 2 || (now[1] >= now[2] - 1 && Math.abs(now[0] - was[0]) < 60), `${id} moved: ${JSON.stringify([was, now])}`);
+    }
+    assert.ok(await fig(id).evaluate(x => x.contains(document.activeElement)), 'focus stays at the figure');
+  };
   const shot = async n => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/saved-${n}.png` }); };
   await check('Each as the app keeps it: the same says nothing, an older one says what differs, a damaged one is not drawn', async () => {
     assert.equal(await fig('same').locator('.di-jsfig-saved svg').count(), 1); assert.equal(await fig('same').locator('.di-jsfig-saved-note').count(), 0);
@@ -46,17 +65,17 @@ const BASE = process.env.DRAFT_URL || 'http://localhost:8810/demo/editor/', SHOT
   });
   await check('Choosing the new one: the app keeps it, and the words go; the text is not changed', async () => {
     const was = await bodyText();
-    await fig('older').getByRole('button', { name: 'Compare…' }).click();
-    await dialog.getByLabel('A new drawing').check(); await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.waitForTimeout(500);
+    await stays('older', 'Compare…', async () => {
+      await dialog.getByLabel('A new drawing').check(); await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    });
     assert.equal(await fig('older').locator('.di-jsfig-saved svg').count(), 1); assert.equal(await fig('older').locator('.di-jsfig-saved-note').count(), 0);
     assert.equal(await bodyText(), was);
   });
   await check('A damaged one: drawn again only when asked', async () => {
-    await fig('damaged').getByRole('button', { name: 'Draw it again…' }).click();
-    assert.match(await dialog.locator('.di-jsfig-differs').textContent(), /takes its place only if you choose it/);
-    await dialog.getByLabel('A new drawing').check(); await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.waitForTimeout(500);
+    await stays('damaged', 'Draw it again…', async () => {
+      assert.match(await dialog.locator('.di-jsfig-differs').textContent(), /takes its place only if you choose it/);
+      await dialog.getByLabel('A new drawing').check(); await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    });
     assert.equal(await fig('damaged').locator('.di-jsfig-saved svg').count(), 1);
   });
   await check('A setting changed in the text: the saved drawing stays, and says so; not on paper', async () => {

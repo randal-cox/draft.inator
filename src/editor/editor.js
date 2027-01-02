@@ -1985,13 +1985,41 @@ export function mountEditor(root, options = {}) {
   // the page is closed). An unlabeled figure is known by its tag, so changing it goes back to the saved drawing.
   const drawnNow = new Set(), figureId = f => `${f.name} ${f.label || f.tag}`;
   const savedFor = f => (drawnNow.has(figureId(f)) ? askSaved(null, f) : askSaved(FIGS.savedSVG, f));
+  let holding = 0;   // drawing the preview again with the writer looking at one figure: it doesn't go to the cursor
+  /**
+   * Keep a figure where it is in the preview while it is drawn again. Its place is empty for a moment, and a browser
+   * with no scroll anchoring (Safari) would slide the pane up and leave it there. Returns `settle(done)`, called after
+   * each drawing. A writer who scrolls meanwhile is left alone. Focus that was in the preview stays at the figure.
+   */
+  function holdFigure(tag) {
+    const all = () => [...preview.querySelectorAll('figure')], at = all().findIndex(f => [...f.querySelectorAll('[data-di-figure-tag]')].some(b => b.dataset.diFigureTag === tag));
+    const top = () => (all()[at]?.getBoundingClientRect().top ?? 0) - readPane.getBoundingClientRect().top;
+    const was = top(), focused = preview.contains(document.activeElement);
+    let last = readPane.scrollTop;
+    holding++; preview.style.setProperty('min-height', `${preview.offsetHeight}px`);
+    return done => {
+      if (done) { holding--; if (!holding) preview.style.removeProperty('min-height'); }
+      if (destroyed) return;
+      if (at >= 0 && Math.abs(readPane.scrollTop - last) <= 1) { previewQuietUntil = Date.now() + 250; readPane.scrollTop += top() - was; last = readPane.scrollTop; }
+      const f = all()[at];
+      if (focused && f && document.activeElement === document.body) {
+        const b = f.querySelector('[data-di-figure-tag]');
+        if (!b) f.tabIndex = -1;
+        (b || f).focus({ preventScroll: true });
+      }
+    };
+  }
   /**
    * The writer chose a new drawing for a figure: it shows at once, and goes to the app to keep (`keepSVG`), if it takes
    * them. Resolves to what to tell them. A refusal leaves the app's saved figure as it was, and the new drawing in view.
    */
-  async function redrawSaved({ name, label = null, tag }) {
+  async function redrawSaved(f) {
+    const settle = holdFigure(f.tag);
+    try { return await redrawHeld(f, settle); } finally { await figuresDrawn(); settle(true); }
+  }
+  async function redrawHeld({ name, label = null, tag }, settle) {
     const id = figureId({ name, label, tag });
-    drawnNow.add(id); render(); if (source.tidy) source.refresh?.();
+    drawnNow.add(id); render(); settle(); if (source.tidy) source.refresh?.();
     if (typeof FIGS.keepSVG !== 'function') return 'Drawn again. The app’s saved figure isn’t changed, and shows again when this page is next opened.';
     try {
       const [d] = await renderStatic(tag, figureRenderers(), { timeout: FIGS.timeout, width: FIGS.width });
@@ -1999,7 +2027,7 @@ export function mountEditor(root, options = {}) {
       await FIGS.keepSVG({ name, label, tag, svg: d.svg, params: d.params, fingerprint: d.fingerprint });
     } catch (e) { return `The app couldn’t save the new drawing: ${String(e?.message || e).replace(/[.!?]+$/, '')}. Its saved figure isn’t changed.`; }
     if (destroyed) return '';
-    drawnNow.delete(id); render(); if (source.tidy) source.refresh?.();
+    drawnNow.delete(id); render(); settle(); if (source.tidy) source.refresh?.();
     return 'Drawn again, and saved by the app.';
   }
   const keep = (key, value) => { drawings.set(key, value); if (drawings.size > 60) drawings.delete(drawings.keys().next().value); };
@@ -2122,7 +2150,7 @@ export function mountEditor(root, options = {}) {
     preview.classList.remove('di-updating'); preview.removeAttribute('aria-busy'); updating.hidden = true;
     renderCost = performance.now() - started;
     for (const done of rendered.splice(0)) done();
-    if (sourceFocused()) followCaret();
+    if (sourceFocused() && !holding) followCaret();
     if (pageView === 'pages') pagesSoon();
   }
 
@@ -3286,7 +3314,8 @@ export function mountEditor(root, options = {}) {
   const commentHit = e => { const m = e.target.closest && e.target.closest('.di-comment-mark:not(.di-comment-quiet), .di-comment-point:not(.di-comment-quiet)'); return m && preview.contains(m) ? m.dataset.diComment : null; };
   // Beside a saved figure: what differs, and the way to the Figure dialog, where both drawings are.
   preview.addEventListener('click', e => {
-    const tag = e.target.closest?.('[data-di-figure-tag]')?.getAttribute('data-di-figure-tag');
+    const press = e.target.closest?.('[data-di-figure-tag]'), tag = press?.getAttribute('data-di-figure-tag');
+    press?.focus({ preventScroll: true });   // Safari doesn't on a click, and the dialog gives focus back to what had it
     if (!tag || !figure) return;
     const at = source.value.indexOf(tag), match = at < 0 ? null : findBlocks(source.value, null, figure).find(b => b.start === at);
     if (match) openLive({ start: match.start, end: match.end, match: match.match }, { look: true });
@@ -3363,7 +3392,7 @@ export function mountEditor(root, options = {}) {
       renderers: figureRenderers, theme: figureTheme, timeout: FIGS.timeout, imageURL,
       saved: f => askSaved(FIGS.savedSVG, f), drawnNow: f => drawnNow.has(figureId(f)), keeps: typeof FIGS.keepSVG === 'function',
       redraw: async f => { const said = await redrawSaved(f); if (said) { announce(said); if (/couldn’t/.test(said)) { doneMode(false); doneText.textContent = said; doneBar.hidden = false; } } },
-      useSaved: f => { drawnNow.delete(figureId(f)); render(); if (source.tidy) source.refresh?.(); }, licenses: FIGS.licenses,
+      useSaved: f => { const settle = holdFigure(f.tag); drawnNow.delete(figureId(f)); render(); settle(true); if (source.tidy) source.refresh?.(); }, licenses: FIGS.licenses,
       labelsTaken: except => new Set(numberText(source.value, docSettings(), docNames(docSettings())).figures.filter(f => f.start !== except).map(f => f.label)) }, range, opts);
   }
   function problem(kind, d) {
