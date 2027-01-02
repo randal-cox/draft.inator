@@ -931,7 +931,7 @@ export function mountEditor(root, options = {}) {
   const docName = o.storageKey || versionsKey;
   let thisTab = docName ? tabId() : null;
   // With access conditions, Markdown is the exact source (every passage); HTML and PDF are the preview control's copy.
-  const EXPORT_LABELS = { markdown: ACCESS_ON ? 'Markdown, the exact source (.md)' : 'Markdown (.md)', html: 'HTML (.html)', pdf: 'PDF (by printing)…' };
+  const EXPORT_LABELS = { markdown: ACCESS_ON ? 'Markdown, the exact source (.md)' : 'Markdown (.md)', html: 'HTML (.html)', docx: 'Word (.docx)…', pdf: 'PDF (by printing)…' };
   // Revert (revert.js): File → Revert to last save, and Revert to a named version ▸, whose items are drawn from the
   // store's named versions (refreshRevert, below); a host function is one item, Revert…, called instead.
   const revertItem = FILE.revert && mi('revert', FILE.revert === true ? 'Revert to last save' : 'Revert…', { extra: FILE.revert === true ? { disabled: true } : {} });
@@ -4200,6 +4200,27 @@ export function mountEditor(root, options = {}) {
       const version = viewConceal().has('versions') || viewConceal().has('authors') ? null : await exportVersion();
       const html = standaloneHTML({ title: docTitle(), article: await articleForExport(), lang: document.documentElement.lang || 'en', articleClass: o.previewClass, version });
       download(exportName({ slug: o.slug, title: docTitle() }, 'html'), html, 'text/html;charset=utf-8');
+    },
+    // Word (docx-export.js): made first, so its dialog can say what it loses; then saved, or not.
+    docx: async () => {
+      const opener = document.activeElement, say = words => { saved.textContent = words; announce(words); };
+      feed.flush();
+      if (accessBlocked('Word export')) return;
+      say('Making the Word file…');
+      const [{ articleToDocx, DOCX_TYPE }, { askDocx, pagePictures }] = await Promise.all([import('./docx-export.js'), import('./docx-export-dialog.js')]);
+      await figuresDrawn();
+      const print = printSettings(), name = exportName({ slug: o.slug, title: docTitle() }, 'docx');
+      let r;
+      try {
+        r = await articleToDocx(whole(), { from: { renderArticle, concealFrontMatter }, render: typeof PRINT.render === 'function' ? PRINT.render : o.render, imageURL, images: IMAGES, blocks: o.blocks, citations: o.citations,
+          math: o.math?.katex || null, mathMacros: o.math?.macros, refNames: o.math?.refNames, boxes: o.boxes, figures: figureOptions(), access: viewContext(), conditions: ACCESS,
+          document: print.settings, title: print.title, lang: print.lang, page: print.page, locale: print.locale, runningHead: print.runningHead, pageNumbers: print.pageNumbers,
+          referencesNumbered: print.referencesNumbered, author: contextAuthor(), image: pagePictures(document, { back: figureTheme().mode === 'dark' ? getComputedStyle(preview).backgroundColor : '' }) });
+      } catch (e) { say(`Word file not made: ${e.message}`); return; }
+      saved.textContent = '';
+      const ok = await askDocx({ el, root, name, lost: r.lost, copy: ACCESS_ON && hasAccess(source.value) ? viewLabel() : '' });
+      if (ok) download(name, r.bytes, DOCX_TYPE); else say('Word file not saved.');
+      if (opener?.isConnected && opener !== document.body) opener.focus(); else source.focus();
     },
     pdf: () => printArticle()
   };

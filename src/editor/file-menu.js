@@ -12,7 +12,7 @@ import { LINE_BREAK_CSS } from './spaces.js';
 import { ALIGN_CSS } from './align.js';
 
 /** The formats Export offers, in menu order. PDF is Print, with "Save as PDF" chosen in the print dialog. */
-export const EXPORT_FORMATS = ['markdown', 'html', 'pdf'];
+export const EXPORT_FORMATS = ['markdown', 'html', 'docx', 'pdf'];
 
 const isFn = v => typeof v === 'function';
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);

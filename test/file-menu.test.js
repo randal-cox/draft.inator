@@ -8,7 +8,7 @@ const save = async () => 'Saved';
 test('defaults keep what hosts had: Import a file always, Import citations with an importer, Save with save()', () => {
   assert.deepEqual(resolveFileMenu({}), {
     new: false, open: false, importFile: true, importCitations: false, save: false,
-    saveVersion: false, versions: false, revert: false, settings: true, export: ['markdown', 'html', 'pdf'], print: true, printOptions: {}, more: [], importSources: []
+    saveVersion: false, versions: false, revert: false, settings: true, export: ['markdown', 'html', 'docx', 'pdf'], print: true, printOptions: {}, more: [], importSources: []
   });
   const r = resolveFileMenu({ save, importer: { process() {} } });
   assert.equal(r.save, true);
@@ -70,8 +70,8 @@ test('export: formats in menu order, unknown ones dropped, none for false or [];
   assert.deepEqual(resolveFileMenu({ file: { export: [] } }).export, []);
   assert.deepEqual(resolveFileMenu({ file: { export: false } }).export, []);
   assert.deepEqual(resolveFileMenu({ file: { export: true } }).export, EXPORT_FORMATS);
-  assert.deepEqual(resolveFileMenu({ file: { export: ['html', 'docx', 'markdown'] } }).export, ['markdown', 'html']);
-  assert.deepEqual(resolveFileMenu({ file: { print: false } }).export, ['markdown', 'html']);
+  assert.deepEqual(resolveFileMenu({ file: { export: ['html', 'odt', 'docx', 'markdown'] } }).export, ['markdown', 'html', 'docx']);
+  assert.deepEqual(resolveFileMenu({ file: { print: false } }).export, ['markdown', 'html', 'docx']);
   const fn = () => {};
   const r = resolveFileMenu({ file: { print: fn } });
   assert.equal(r.print, fn);

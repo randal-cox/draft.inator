@@ -266,7 +266,7 @@ mountEditor(el, { text, render, save,
   file: {
     new: editor => startNewDocument(),        // only a host knows where a new document goes
     open: editor => showDocumentList(),       // only a host has a list
-    export: ['markdown', 'html'],             // or [] for none; 'pdf' means "print to PDF"
+    export: ['markdown', 'html'],             // or [] for none; 'docx' is Word, 'pdf' means "print to PDF"
     print: false,                             // printing left to your page
     more: [{ label: 'Send to reviewer', run: editor => send(editor.text) }]   // your own items
   }
@@ -283,7 +283,7 @@ mountEditor(el, { text, render, save,
 | `versions` | Versions… | On with versions; your function replaces it (your own history page) |
 | `close` (with `context`, `doneLabel`, `discard`) | Done (⌘Enter) and Discard changes… | 0.7.0; absent unless you pass `close` (above) |
 | `settings` | Document settings… | On |
-| `export` | Export ▸ Markdown, HTML, PDF | `['markdown', 'html', 'pdf']` |
+| `export` | Export ▸ Markdown, HTML, Word, PDF | `['markdown', 'html', 'docx', 'pdf']` |
 | `print` | Print… (⌘P in the editor) | On: the article on paper. `false` also removes the editor's print stylesheet and ⌘P; your function replaces it; `{ render, page, urls, justify, runningHead, pageNumbers, notesHeading, referencesNumbered }` sets it up ([Printing and PDF](editor.md#printing-and-pdf)) |
 | `more` | Your items, after Versions… | None. `[{ label, run }]`, or `{ label, items: [{ label, run }] }` for a submenu |
 

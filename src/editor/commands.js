@@ -176,7 +176,7 @@ export const SYNONYMS = Object.freeze({
   'file-new': ['blank', 'start'], 'file-open': ['load'], open: ['import file', 'docx', 'word file', 'markdown file'],
   import: ['bibtex', 'ris', 'references'], save: ['keep', 'store'], 'save-version': ['snapshot', 'checkpoint', 'name version'],
   versions: ['history', 'snapshots'], revert: ['undo all', 'go back', 'restore'], settings: ['document settings', 'preferences', 'options'],
-  print: ['pdf', 'paper'], undo: ['back'], redo: ['again'], 'select-all': ['everything'], find: ['search', 'replace'],
+  'export-docx': ['microsoft word', 'google docs'], print: ['pdf', 'paper'], undo: ['back'], redo: ['again'], 'select-all': ['everything'], find: ['search', 'replace'],
   'find-versions': ['search history'], tidy: ['chips', 'markers'], toolbar: ['buttons'], 'toolbar-customize': ['buttons', 'arrange toolbar'],
   plain: ['focus', 'distraction free', 'just text'], proofread: ['grammar', 'spelling', 'grammarly'],
   'show-resolved': ['resolved comments'], 'preview-comments': ['highlights'], 'print-comments': ['pdf', 'paper', 'margin'], 'print-tiles': ['poster', 'tile', 'large paper', 'join', 'several sheets'],
