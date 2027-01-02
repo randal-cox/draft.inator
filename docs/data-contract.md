@@ -1061,6 +1061,25 @@ and without them everything is as before.
   Saved, by its `label`, where it would say Live. The tag is the same `{figure js:<name> | …}`. The app keeps the
   promise: draft doesn't check that the drawing is the one that was kept.
 
+## An app's saved drawings (unreleased)
+
+Additive (#154, docs.inator; Randal endorsed). Nothing written in a page changes, and without `savedSVG` every figure is
+as before.
+
+- `figures.savedSVG({ name, label, tag, params })` returns, at once, the drawing the app kept: `null` (none: drawn live),
+  an SVG string, or `{ svg, valid, why }`. A sound one is shown as it is. `valid: false`, anything that isn't an SVG, one
+  stamped by another renderer, a promise, or an error means **not available**: said, and never replaced by a live drawing
+  unless the writer chooses one. `params` is left out when the settings in the text have problems.
+- Settings and the renderer's fingerprint are compared with the SVG's stamp; what differs is said in the editor only.
+- `figures.keepSVG({ name, label, tag, svg, params, fingerprint })` is called when a writer replaces a saved drawing. It
+  may return a promise; if it throws or rejects, the writer is told, and the app's drawing is as it was. Until it
+  resolves, `savedSVG` isn't asked for that figure. Undo doesn't reach what the app kept.
+- `figureSVG`, `figureSVGs`, and `renderStatic`'s `saved` option give the saved SVG, with `saved: 'saved'` or `'older'`;
+  a broken one is `failed`, with the error code `saved-broken`.
+- Renderers get `label` and `tag` in `render`'s context, and as `toSVG`'s second argument.
+- Not `staticSVG`, which is only for a figure whose renderer isn't on the page, nor a renderer's `saved: true`, which is a
+  renderer that only ever draws a kept result.
+
 ## The text pane's name (0.7.0)
 
 Additive (test.inator's #202; proposed). `mountEditor`'s `textLabel` (a string) is the accessible

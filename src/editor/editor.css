@@ -756,9 +756,14 @@
 .di-article .fig .di-jsfig-error strong { color: var(--di-error); }
 .di-article .fig .di-jsfig p { margin: 0 0 .35rem; }
 .di-article .fig .di-jsfig-errors { margin: .25rem 0 0; padding-left: 1.2rem; }
+.di-article .fig .di-jsfig-saved-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; margin: .4rem 0 0; padding: .4rem .6rem;
+  border-left: 3px solid var(--di-accent); background: var(--di-bg); font: .85rem/1.4 var(--di-sans); color: var(--di-ink); text-align: left; }
+.di-article .fig .di-jsfig-saved-note > span { flex: 1 1 12rem; }
 @media print {
   .di-article .fig { break-inside: avoid; page-break-inside: avoid; }
-  .di-article .fig .di-jsfig-pending .di-jsfig-note, .di-article .fig .di-jsfig-missing .di-jsfig-note { display: none; }
+  .di-article .fig .di-jsfig-pending .di-jsfig-note, .di-article .fig .di-jsfig-missing .di-jsfig-note, .di-article .fig .di-jsfig-broken .di-jsfig-note,
+  .di-article .fig .di-jsfig-saved-note { display: none; }
+  .di-article .fig .di-jsfig-broken { border: 0; padding: 0; }
   .di-article .fig .di-jsfig-pending, .di-article .fig .di-jsfig-missing { border: 0; padding: 0; min-height: 0; }
 }
 
@@ -842,6 +847,10 @@
 .di-jsfig-key { font: .78rem/1 var(--di-mono); color: var(--di-muted); margin-left: .45rem; font-weight: 400; }
 .di-jsfig-field-error:empty { display: none; }
 .di-editor dialog.di-dialog .di-jsfig-param [aria-invalid=true] { border-color: var(--di-error); }
+.di-editor dialog.di-dialog fieldset.di-jsfig-which { border: 0; margin: 0 0 .3rem; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.di-editor dialog.di-dialog fieldset.di-jsfig-which[hidden] { display: none; }
+.di-editor dialog.di-dialog fieldset.di-jsfig-which label { margin: 0; font-weight: 400; }
+.di-jsfig-differs { margin: 0 0 .4rem; overflow-wrap: anywhere; }
 .di-jsfig-shown { min-height: 8rem; border: 1px solid var(--di-line); border-radius: 8px; padding: .5rem; background: var(--di-bg); }
 /* Stacked, the look stays short enough to leave room for the form; beside the form it may be taller. */
 .di-jsfig-shown > svg, .di-jsfig-shown > img { display: block; width: 100%; height: auto; max-height: 28vh; }
