@@ -71,7 +71,7 @@ test('a header drawn as a table of three cells, a first page without a header, a
   assert.equal(plain.markdown, 'Words.\n');
 });
 
-test('a landscape page and a paper of another size are kept; a section turned the other way is said', async () => {
+test('a landscape page and a paper of another size are kept; a section turned the other way keeps its orientation', async () => {
   const page = async (size, body = p(r('Words.'))) => { const res = await one(body, { last: sect({ size }) }); return { res, page: res.page }; };
   const wide = await page([15840, 12240]);
   assert.deepEqual([wide.page.size, wide.page.orientation, wide.page.width], ['letter', 'landscape', undefined]);
@@ -88,7 +88,11 @@ test('a landscape page and a paper of another size are kept; a section turned th
   assert.ok(tiny.res.notes.some(n => /^the paper size \(smaller or larger/.test(n)));
   const mixed = await page([15840, 12240], p(r('One.'), { sect: sect({}) }) + p(r('Two.')));
   assert.equal(mixed.page.orientation, undefined, 'the first section\'s page');
-  assert.ok(mixed.res.notes.some(n => /^the landscape pages of 1 section \(every page is portrait/.test(n)), mixed.res.notes.join(' | '));
+  assert.match(mixed.res.markdown, /One\.\n\n\{break section \| orientation:landscape\}\n\nTwo\./);
+  assert.ok(!mixed.res.notes.some(n => /landscape|portrait/.test(n)), mixed.res.notes.join(' | '));
+  // Three sections, the middle one turned: the last goes back by itself.
+  const three = await page([12240, 15840], p(r('One.'), { sect: sect({}) }) + p(r('Two.'), { sect: sect({ size: [15840, 12240] }) }) + p(r('Three.')));
+  assert.match(three.res.markdown, /\{break section \| orientation:landscape\}\n\nTwo\.\n\n\{break section\}\n\nThree\./);
 });
 
 test('centered and right-aligned paragraphs: align blocks, a run of the same side in one (Randal, 26 Dec 2026)', async () => {
