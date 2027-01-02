@@ -2380,3 +2380,12 @@ ins .di-v-chip.di-v-comment, del .di-v-chip.di-v-comment { color: inherit; }
 .di-editor :is(.di-anon-mark, .di-private-mark) { max-width: 100%; min-height: 1.9rem; padding: .25rem .65rem; font: 600 .82rem/1.2 var(--di-sans); background: transparent; border: 1px solid currentColor; border-radius: 999px; }
 .di-editor :is(.di-anon-mark, .di-private-mark)[hidden] { display: none; }
 .di-editor :is(.di-anon-mark, .di-private-mark):is([data-state=left], [data-state=unnamed]) { background: var(--di-warn-bg); color: var(--di-warn-ink); border-color: var(--di-warn-line); }
+
+/* Page setup for another app (page-panel.js): the Page tab on its own, with no box of its own, in the app's dialog. */
+.di-editor.di-page-setup { display: block; height: auto; min-height: 0; border: 0; border-radius: 0; box-shadow: none; overflow: visible; background: transparent; }
+.di-editor.di-page-setup > .di-doc-dialog { width: auto; max-width: none; max-height: none; margin: 0; overflow: visible; }
+.di-page-setup .di-doc-head > label, .di-page-setup .di-doc-radio, .di-page-setup legend { color: var(--di-ink); font: 600 15px/1.5 var(--di-sans); }
+.di-page-setup .di-doc-radio { font-weight: 400; }
+.di-page-setup .di-doc-meta[hidden] { display: none; }
+.di-editor.di-page-setup .di-doc-dialog .di-page-sides input.di-short { width: 100%; min-width: 0; }
+@container di-editor (max-width: 38rem) { .di-page-setup .di-doc-dialog .di-page-slots { grid-template-columns: minmax(0, 1fr); } }

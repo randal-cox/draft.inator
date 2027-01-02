@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Page setup for other apps** (asked for by docs.inator and test.inator). `createPageSetup` in `page-panel.js` is the Page
+  tab of Document settings as a panel: paper, orientation, margins, and the six header and footer places. The app supplies
+  the settings, the tokens, and the preview, and keeps Save and Print. Draft's own dialog is drawn by the same code and
+  hasn't changed. See `docs/page-setup.md` and `demo/page-setup`. Tests: `page-panel.test.js`, `page-panel.check.cjs`.
 - **Fixed: an import changed the article even when the site couldn't keep the new works** (Randal, 1 Jan 2027). Import
   citations and Save without importing now give the site the works first and wait for its answer. If it fails, the article
   stays as it was, and the writer is told why and can try again. A host's `onRecords` is now called before the text
