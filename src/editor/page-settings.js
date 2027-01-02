@@ -191,7 +191,9 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
     const sections = s.sections?.length ? s.sections : [{ title: '' }];
     const count = Math.max(2, s.pages || 2);
     const numbers = pageNumbers(Array.from({ length: count }, () => 0), settings);
-    const shown = slotTexts(1, { ...numbers[1], section: 0, heading: sections[0]?.title || '' }, { ...s, sections: [{ title: sections[0]?.title || '', slots: {} }] }, settings);
+    // Page 2 as it is drawn, where it is (`second`); else the first section stands for it.
+    const title = (sections[s.second?.section] || sections[0])?.title || '';
+    const shown = slotTexts(1, { ...numbers[1], section: 0, heading: s.second?.heading ?? title }, { ...s, sections: [{ title, slots: {} }] }, settings);
     for (const x of SLOTS) {
       const b = buttons.get(x.path), text = shown[x.row][x.col];
       b.querySelector('.di-mini-text').textContent = text;
@@ -199,7 +201,7 @@ export function pageSection({ el, rowEls, rows, id, readable, disclosure, sample
       b.setAttribute('aria-label', `${x.label}: ${text ? `“${text}”` : 'empty'}`);
     }
     // Which page the places show is said to a screen reader alone.
-    mini.setAttribute('aria-label', `Headers, footers, and margins, as on page 2 of ${s.pages || 'the document'}${sections[0]?.title ? `, in “${sections[0].title}”` : ''}`);
+    mini.setAttribute('aria-label', `Headers, footers, and margins, as on page 2 of ${s.pages || 'the document'}${title ? `, in “${title}”` : ''}`);
     drawMargins(settings);
     if (!selected || selected === 'margins') return;
     const p = selected.replace(/^page\./, ''), [row, col] = p.split('.');

@@ -393,6 +393,13 @@ const pastNote = async page => { if (KIND === 'webkit') await page.locator('dial
       const r = await page.evaluate(() => [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheets .di-sheet')].map(s => [s.querySelector('.di-sheet-head .di-slot-left').textContent, [...s.querySelectorAll('.di-sheet-body :is(h1, h2)')].map(h => h.textContent.trim())]));
       let held = '';
       for (const [said, on] of r) { assert.equal(said, on[0] ?? held, JSON.stringify(r)); held = on.at(-1) ?? held; }
+      // The settings box says what page 2 really shows.
+      await page.evaluate(() => { window.draftEditor.text = window.draftEditor.text.replace(/^\{header left\}[\s\S]*?\{header end\}\n\n/, ''); window.draftEditor.openDocumentSettings(); });
+      await page.waitForTimeout(1500);
+      const d = page.locator('dialog.di-doc-dialog'); await d.getByRole('tab', { name: 'Page' }).click(); await d.getByRole('button', { name: /^Upper left/ }).click();
+      await d.locator('.di-slot-input').filter({ visible: true }).fill('{heading}');
+      const second = await page.evaluate(() => { const on = [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheets .di-sheet')].map(s => [...s.querySelectorAll('.di-sheet-body :is(h1, h2)')].map(h => h.textContent.trim())); return on[1][0] ?? on[0].at(-1); });
+      assert.match(await d.textContent(), new RegExp(`On page 2 it reads: “${second}”`));
       assert.ok(r.length > 3 && r.some(([s, on]) => s === 'The ferry' && !on.length) && r.some(([s, on]) => s === 'The bell' && !on.length), JSON.stringify(r));
     } finally { await context.close(); }
   });

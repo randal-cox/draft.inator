@@ -423,7 +423,7 @@ export async function paginate({ html, into, settings, ctx = {}, articleClass = 
   const numbers = pageNumbers(pages.map(p => [p.section, ...[...p.present].filter(x => x !== p.section)]), settings);
   // {heading}: the headings that start on each page, down to the sections' level.
   const heads = runningHeadings(pages.map(p => [...p.body.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(h => +h.tagName[1] <= level).map(h => h.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean)));
-  numbers.forEach((n, i) => { n.heading = heads[i]; });
+  numbers.forEach((n, i) => { n.heading = pages[i].heading = heads[i]; });
   const shared = { ...ctx, sections };
   pages.forEach((p, i) => {
     p.slots = slotTexts(i, numbers[i], shared, settings, { blank: p.blank });
