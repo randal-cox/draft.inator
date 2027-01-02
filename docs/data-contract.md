@@ -476,6 +476,10 @@ One column again, on a new page.
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
 | `{break section \| columns:2 \| gap:…}` (unreleased) | the space between those columns: a CSS length with its unit (`1cm`, `8mm`, `0.5in`, `18pt`), up to 100 mm, or `0`; not given, the host's own (2rem on screen, 7 mm on paper here) |
 | `{break section \| columns:2 \| divider:…}` (unreleased) | `yes`: a thin line between those columns; `no` (the default): none |
+| `{break section \| columns:2 \| divider:yes \| divider_width:…}` (unreleased) | the line's thickness: a length with its unit, over 0 and up to 12 points (`1pt`, `2px`, `0.5mm`); not given, a thin line |
+| `{break section \| columns:2 \| divider:yes \| divider_style:…}` (unreleased) | `solid` (the default), `dashed`, `dotted`, or `double` |
+| `{break section \| columns:2 \| divider:yes \| divider_color:…}` (unreleased) | the line's color: a box's named border color (`parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, `ink`, `muted`, `accent`) or a CSS color (`#7a2e1f`); not given, gray |
+| `{break section \| columns:2 \| balance:…}` (unreleased) | `yes` (the default): the columns end level; `no`: on a page, each column is filled before the next one starts. On a screen with no pages, columns are always level |
 | `{break section \| first_page:…}` (0.6.0) | what the section's first page carries in its margins: `same`, `no_header` (the footer stays), or `blank`; later sections keep it until one says otherwise; not given, the document's `page.section_first_page` |
 | `{break wrap}` (0.6.0) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
@@ -484,13 +488,13 @@ One column again, on a new page.
 - Options are `name:value`, separated by `|`, in any order; a value may be quoted (`start:"odd"`). `start:` and
   `columns:` are read only on a section, and only with the values above. Anything else (another option, a value
   outside those, `start:` on a page break) is kept as written and ignored. `first_page:` (0.6.0) likewise, with
-  its three values, and `gap:` and `divider:` with theirs (they do nothing without `columns:` of 2 or more); its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
+  its three values, and `gap:`, `divider:`, `divider_width:`, `divider_style:`, `divider_color:`, and `balance:` with theirs (they do nothing without `columns:` of 2 or more, nor the line's three without `divider:yes`); its name may hold an underscore (option names are letters, digits, hyphens, and underscores). Kinds other than page, column, and section
   are kept as written too, for later (docs.inator may want more). One kind is not a page-level break (0.6.1):
   `{break line …}`, a line break, below.
 - Nothing rewrites a line except the editor's Break dialog when a writer changes it. It writes only what changed:
   options stay where they were, as written; a value changed back to the default is taken out; a new one goes at the
   end; `start:`, `columns:`, `gap:`, `divider:`, and `first_page:` go when the kind is no longer a section, and `gap:` and
-  `divider:` also when a writer takes the columns away.
+  `divider:` (with the line's look) and `balance:` also when a writer takes the columns away, and the look when they take the line away.
 - A host renders each as its own block, between paragraphs, a labeled marker:
   ```html
   <div class="di-break di-break-page" role="separator" aria-label="Page break"><span>Page break</span></div>
@@ -510,7 +514,8 @@ One column again, on a new page.
   blocks have to share a parent; and a host that ignores the class still shows everything, in one column.)
   With `divider:yes` the wrapper also has the class `di-columns-divider`, and with a `gap:` the attribute
   `data-di-column-gap` (`<div class="di-columns di-columns-2 di-columns-divider" data-di-column-gap="1cm">`); with neither,
-  it is exactly as above. A host checks the value and writes a rule for it, or sets it through the CSSOM. draft.inator
+  it is exactly as above. The line's look is in `data-di-divider-width`, `data-di-divider-style`, and
+  `data-di-divider-color`, and `balance:no` adds the class `di-columns-fill`. A host checks the value and writes a rule for it, or sets it through the CSSOM. draft.inator
   holds each gap to at most half the width divided by the number of columns, so the words keep their room:
   `column-gap: min(1cm, 25%)` for two.
 - The print rules (and, on screen, the columns) a host adds:
@@ -723,7 +728,8 @@ The bell tolls once, and the water stills.
   | `float` | `none`, `left`, or `right`: text wraps around the box |
 
 - **A CSS color** is one of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` of plain
-  numbers, and CSS's named colors: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
+  numbers, CSS's named colors, and (unreleased, additive) `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, and
+  `color(display-p3 …)` of plain numbers: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
   that isn't valid (a fill that isn't a color, `width:300%`) is kept as written, reported, and never reaches the
   page. Options a box doesn't know, `comment:`, and positional flags are kept as written. If an option is given twice,
   the first is used.
@@ -1540,6 +1546,12 @@ problems.
 
 - 0.7.0 (additive, test.inator's #202): `mountEditor`'s `textLabel`, the editable text's
   accessible name (above, "The text pane's name"). Without it, the name is as before.
+- Unreleased (additive, Randal, 1 Jan 2027): `divider_width:`, `divider_style:`, `divider_color:`, and `balance:` on a
+  section break with columns (above, "Breaks"). Without them a break is read, written, and drawn as before; an earlier
+  version keeps them as written and draws the usual line and level columns.
+- Unreleased (additive, Randal, 2 Jan 2027): a CSS color, in a box or a line between columns, may also use `hwb()`,
+  `lab()`, `lch()`, `oklab()`, `oklch()`, or `color()`. An earlier version keeps such a value as written, and draws
+  the usual color.
 - Unreleased (additive, Randal, 1 Jan 2027): `gap:` and `divider:` on a section break with columns (above, "Breaks"). A
   break with neither is drawn byte for byte as before. An earlier reader still reads a break that has them as a section
   break, since an option it doesn't know is kept and ignored: it draws the columns with its own gap and no line.
