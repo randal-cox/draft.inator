@@ -7,7 +7,7 @@
   <a href="https://randal-cox.github.io/draft.inator/demo/example.html?show=article"><img src="site/readme/button-1.svg" height="56" alt="Try the editor"></a>
   <a href="https://randal-cox.github.io/draft.inator/"><img src="site/readme/button-2.svg" height="56" alt="See the website"></a>
   <a href="https://randal-cox.github.io/draft.inator/docs/writers.html"><img src="site/readme/button-3.svg" height="56" alt="Writer’s guide"></a>
-  <a href="https://randal-cox.github.io/draft.inator/docs/integration.html"><img src="site/readme/button-4.svg" height="56" alt="Embed it in your app"></a>
+  <a href="https://randal-cox.github.io/draft.inator/docs/integration.html"><img src="site/readme/button-4.svg" height="56" alt="Embed it"></a>
 </p>
 
 ## TL;DR
