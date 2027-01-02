@@ -222,7 +222,7 @@ One line of its own (a block, not inline):
 
 Guarantee (tested, and checked in Sveltia 0.262.4): reading a figure and writing it back changes nothing, and a
 second pass changes nothing. That includes the spaces around `|`, quotes, and a web address written without quotes
-(unreleased; before, the block tidied them). Changing one option in the form rewrites that option alone.
+(0.7.5; before, the block tidied them). Changing one option in the form rewrites that option alone.
 
 - `label:fig:depth` (0.5.0) names the figure for cross-references. It's read only when it's a valid label
   (`kind:name`, lowercase letters, digits, and hyphens); anything else is kept as another option, as before.
@@ -362,7 +362,7 @@ document:
 ```
 
 Tokens in a header or footer: `{page}`, `{pages}` (the last page's number, without restarts), `{section}` (the section's
-first heading at `numbering.section_level`, else its first heading), `{heading}` (unreleased: the first
+first heading at `numbering.section_level`, else its first heading), `{heading}` (0.7.5: the first
 heading that starts on the page, or else the last one before it; headings at `numbering.section_level` and above),
 `{section-page}`, `{section-pages}`, `{title}`,
 `{date}`, `{author}` (the last three from the page's front matter, the title falling back to its first heading). A
@@ -477,13 +477,13 @@ One column again, on a new page.
 | `{break section}` | a new section starts here, on a new page, in one column |
 | `{break section \| start:…}` | where the section starts: `new-page` (the default), `continuous` (same page), `odd` (the next right-hand page), or `even` (the next left-hand page) |
 | `{break section \| columns:N}` | the section has N columns (1 to 6; 1 is the default), up to the next section break or the end |
-| `{break section \| columns:2 \| gap:…}` (unreleased) | the space between those columns: a CSS length with its unit (`1cm`, `8mm`, `0.5in`, `18pt`), up to 100 mm, or `0`; not given, the host's own (2rem on screen, 7 mm on paper here) |
-| `{break section \| columns:2 \| divider:…}` (unreleased) | `yes`: a thin line between those columns; `no` (the default): none |
-| `{break section \| columns:2 \| divider:yes \| divider_width:…}` (unreleased) | the line's thickness: a length with its unit, over 0 and up to 12 points (`1pt`, `2px`, `0.5mm`); not given, a thin line |
-| `{break section \| columns:2 \| divider:yes \| divider_style:…}` (unreleased) | `solid` (the default), `dashed`, `dotted`, or `double` |
-| `{break section \| columns:2 \| divider:yes \| divider_color:…}` (unreleased) | the line's color: a box's named border color (`parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, `ink`, `muted`, `accent`) or a CSS color (`#7a2e1f`); not given, gray |
-| `{break section \| columns:2 \| balance:…}` (unreleased) | `yes` (the default): the columns end level; `no`: on a page, each column is filled before the next one starts. On a screen with no pages, columns are always level |
-| `{break section \| orientation:…}` (unreleased) | which way this section's pages lie: `portrait` or `landscape`; not given, the document's own `page.orientation` (not the section before's). Does nothing with `start:continuous`: such a section keeps to the pages of the one before it |
+| `{break section \| columns:2 \| gap:…}` (0.7.5) | the space between those columns: a CSS length with its unit (`1cm`, `8mm`, `0.5in`, `18pt`), up to 100 mm, or `0`; not given, the host's own (2rem on screen, 7 mm on paper here) |
+| `{break section \| columns:2 \| divider:…}` (0.7.5) | `yes`: a thin line between those columns; `no` (the default): none |
+| `{break section \| columns:2 \| divider:yes \| divider_width:…}` (0.7.5) | the line's thickness: a length with its unit, over 0 and up to 12 points (`1pt`, `2px`, `0.5mm`); not given, a thin line |
+| `{break section \| columns:2 \| divider:yes \| divider_style:…}` (0.7.5) | `solid` (the default), `dashed`, `dotted`, or `double` |
+| `{break section \| columns:2 \| divider:yes \| divider_color:…}` (0.7.5) | the line's color: a box's named border color (`parchment`, `sky`, `mint`, `rose`, `lilac`, `stone`, `ink`, `muted`, `accent`) or a CSS color (`#7a2e1f`); not given, gray |
+| `{break section \| columns:2 \| balance:…}` (0.7.5) | `yes` (the default): the columns end level; `no`: on a page, each column is filled before the next one starts. On a screen with no pages, columns are always level |
+| `{break section \| orientation:…}` (0.7.5) | which way this section's pages lie: `portrait` or `landscape`; not given, the document's own `page.orientation` (not the section before's). Does nothing with `start:continuous`: such a section keeps to the pages of the one before it |
 | `{break section \| first_page:…}` (0.6.0) | what the section's first page carries in its margins: `same`, `no_header` (the footer stays), or `blank`; later sections keep it until one says otherwise; not given, the document's `page.section_first_page` |
 | `{break wrap}` (0.6.0) | stop wrapping: what follows starts below any floated figure or box, on screen and in print (`clear: both`); Word's "text wrapping break" |
 
@@ -734,7 +734,7 @@ The bell tolls once, and the water stills.
   | `float` | `none`, `left`, or `right`: text wraps around the box |
 
 - **A CSS color** is one of `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` of plain
-  numbers, CSS's named colors, and (unreleased, additive) `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, and
+  numbers, CSS's named colors, and (0.7.5, additive) `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, and
   `color(display-p3 …)` of plain numbers: nothing else (no `var()`, `url()`, other functions, `;`, or comments). A value
   that isn't valid (a fill that isn't a color, `width:300%`) is kept as written, reported, and never reaches the
   page. Options a box doesn't know, `comment:`, and positional flags are kept as written. If an option is given twice,
@@ -1061,7 +1061,7 @@ and without them everything is as before.
   Saved, by its `label`, where it would say Live. The tag is the same `{figure js:<name> | …}`. The app keeps the
   promise: draft doesn't check that the drawing is the one that was kept.
 
-## An app's saved drawings (unreleased)
+## An app's saved drawings (0.7.5)
 
 Additive (#154, docs.inator; Randal endorsed). Nothing written in a page changes, and without `savedSVG` every figure is
 as before.
@@ -1126,7 +1126,7 @@ keep when the page is saved (Randal, 26 Nov 2026, #35):
   not saved, and the save says so ("2 unused works not saved").
 - **Staging that fails leaves nothing behind.** If `onRecords` (or an image upload) throws or rejects, the host
   discards whatever it staged in that call, and the editor changes nothing (since #54; for `onRecords`, true in the
-  editor only from the next release). The editor calls `onRecords` before it changes the text, waits for a promise, and
+  editor only since 0.7.5). The editor calls `onRecords` before it changes the text, waits for a promise, and
   on failure shows the error's message, so make it one a writer can read. It may be called again for the same works. A
   work looked up by its DOI is the exception: the writer's own words already cite it, so the text stays, the editor says
   the work isn't kept, and it calls `onRecords` again at the next change.
@@ -1575,21 +1575,21 @@ problems.
 
 - 0.7.0 (additive, test.inator's #202): `mountEditor`'s `textLabel`, the editable text's
   accessible name (above, "The text pane's name"). Without it, the name is as before.
-- Unreleased (a fix, Randal, 1 Jan 2027): `onRecords` is called before the text changes, and awaited. If it throws or
+- 0.7.5 (a fix, Randal, 1 Jan 2027): `onRecords` is called before the text changes, and awaited. If it throws or
   rejects, the article isn't changed (above, "What the host keeps at save"). Before, the text changed first, whatever the
   host answered. A host whose `onRecords` reads the editor's text now sees it as it was before the import.
-- Unreleased (additive, Randal, 1 Jan 2027): the `{heading}` token in a header or footer (above, "Page"). An earlier
+- 0.7.5 (additive, Randal, 1 Jan 2027): the `{heading}` token in a header or footer (above, "Page"). An earlier
   version shows it as written. `pageNumbers`'s result may carry `heading`, which `slotTexts` reads.
-- Unreleased (additive, Randal, 1 Jan 2027): `orientation:` on a section break (above, "Breaks"). Without it a break is
+- 0.7.5 (additive, Randal, 1 Jan 2027): `orientation:` on a section break (above, "Breaks"). Without it a break is
   read, written, and drawn as before; an earlier version keeps it as written and prints every page the document's way. An
   imported Word or Google Docs file keeps the orientation of its sections this way.
-- Unreleased (additive, Randal, 1 Jan 2027): `divider_width:`, `divider_style:`, `divider_color:`, and `balance:` on a
+- 0.7.5 (additive, Randal, 1 Jan 2027): `divider_width:`, `divider_style:`, `divider_color:`, and `balance:` on a
   section break with columns (above, "Breaks"). Without them a break is read, written, and drawn as before; an earlier
   version keeps them as written and draws the usual line and level columns.
-- Unreleased (additive, Randal, 2 Jan 2027): a CSS color, in a box or a line between columns, may also use `hwb()`,
+- 0.7.5 (additive, Randal, 2 Jan 2027): a CSS color, in a box or a line between columns, may also use `hwb()`,
   `lab()`, `lch()`, `oklab()`, `oklch()`, or `color()`. An earlier version keeps such a value as written, and draws
   the usual color.
-- Unreleased (additive, Randal, 1 Jan 2027): `gap:` and `divider:` on a section break with columns (above, "Breaks"). A
+- 0.7.5 (additive, Randal, 1 Jan 2027): `gap:` and `divider:` on a section break with columns (above, "Breaks"). A
   break with neither is drawn byte for byte as before. An earlier reader still reads a break that has them as a section
   break, since an option it doesn't know is kept and ignored: it draws the columns with its own gap and no line.
 - 0.7.0 (additive): spaces and line breaks (above): the characters U+00A0, U+2009, U+202F,
@@ -1598,7 +1598,7 @@ problems.
   `stripSpaces`, `lineBreakHTML`, and `LINE_BREAK_CSS` for hosts. `{break line}` was before a kind of break no one
   knew, drawn as a labeled marker ("Break: line"); no page used it. A page without these is drawn as before. (An
   unreleased draft had `{break space …}` for blank space; it is folded into `{break line …}`.)
-- Unreleased (additive, Randal, 1 Jan 2027): landscape and custom paper. `page.orientation` (`portrait`, the default, or
+- 0.7.5 (additive, Randal, 1 Jan 2027): landscape and custom paper. `page.orientation` (`portrait`, the default, or
   `landscape`), and `page.size: custom` with `page.width` and `page.height`. The `page` print option takes a custom size
   too. A page with none of these prints as before, and nothing is written until a writer chooses one. An earlier version
   keeps the new values as written and uses the automatic paper, upright. An import offers a file's landscape and other
@@ -1607,11 +1607,11 @@ problems.
 - 0.7.0 (additive, Randal, 31 Dec 2026): `mountEditor`'s `sensitive`, names and topics to
   keep private ([above](#names-and-topics-to-keep-private-070)), and in the comments' store, `anonymity-ok`
   entries with no `text` or `copy`. A host that passes no list sees no change.
-- Unreleased: the Figure block keeps a tag's spacing and quotes as typed (above). Nothing new to read or render.
+- 0.7.5: the Figure block keeps a tag's spacing and quotes as typed (above). Nothing new to read or render.
 
 Additive only within 0.x where possible. A breaking change bumps the minor version and is listed in the roadmap.
 
-## Page setup in another app (unreleased)
+## Page setup in another app (0.7.5)
 
 Additive (docs.inator and test.inator). `createPageSetup` (`page-panel.js`, [page-setup.md](page-setup.md)) reads and gives
 settings in the `page.*` shape above. It changes only what a person changes, leaves out a value that is the built-in one

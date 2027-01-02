@@ -39,7 +39,7 @@ Who can see which words, and checking it. This is what is already built (Randal,
 - [x] The page three ways: Web, Print, and Annotated (#228), and columns that print in Safari (#236).
 - [x] A website: gallery, Try it, How to cite, and the documents (#223).
 
-### 0.7.5 · "On paper"
+### 0.7.5 · "On paper" (2 Jan 2027)
 
 A small release about the printed page (Randal, 1 Jan 2027).
 
@@ -50,9 +50,14 @@ A small release about the printed page (Randal, 1 Jan 2027).
 - [x] Column balancing.
 - [x] Page orientation per section.
 - [x] The `{heading}` running-head token.
-- [ ] Watermarks (Randal, 1 Jan 2027; for later): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every
+- [x] For other apps: an app's own saved drawings (#247), and page setup as a panel (#248).
+- [x] The website and README under masthead.inator 0.1.0 (#250).
+
+Kept for later, not in 0.7.5:
+
+- [ ] Watermarks (Randal, 1 Jan 2027): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every
       page in Print and on paper, as Google Docs has.
-- [ ] A header and footer for Annotated's outer page (Randal, 1 Jan 2027; for later), optional, saying what the copy is and
+- [ ] A header and footer for Annotated's outer page (Randal, 1 Jan 2027), optional, saying what the copy is and
       which app it came from. The article's own headers and footers stay inside the smaller page.
 
 ### 0.8 · "In and out"
