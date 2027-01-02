@@ -5,6 +5,7 @@
 //   {break section}                               a new section, on a new page
 //   {break section | start:continuous | columns:2}   a new section on the same page, in two columns
 //   {break section | columns:2 | gap:1cm | divider:yes}   the columns 1 cm apart, with a line between them
+//   {break section | orientation:landscape}       its pages lie on their side (or portrait); not for start:continuous
 //   {break section | columns:2 | divider:yes | divider_width:2pt | divider_style:dashed | divider_color:rose}   its look
 //   {break section | columns:2 | balance:no}      on paper, each column fills the page before the next one starts
 //   {break wrap}                                  stop wrapping: what follows starts below a floated figure or box
@@ -52,6 +53,12 @@ export const FIRST_PAGE_CHOICES = [
   { id: 'blank', words: 'nothing on its first page', label: 'No header or footer' }
 ];
 
+/** Which way a section's pages lie (`orientation:`). Not given: the document's page.orientation. */
+export const ORIENTATIONS = [
+  { id: 'portrait', label: 'Portrait' },
+  { id: 'landscape', label: 'Landscape' }
+];
+
 /** How many columns a section can have (`columns:`). One is the default: the columns of the section before end. */
 export const MAX_COLUMNS = 6;
 
@@ -61,6 +68,7 @@ const valid = {
   start: v => STARTS.some(s => s.id === v),
   columns: v => /^[1-9]\d*$/.test(v) && +v <= MAX_COLUMNS,
   first_page: v => FIRST_PAGE_CHOICES.some(f => f.id === v),
+  orientation: v => ORIENTATIONS.some(o => o.id === v),
   gap: validGap,
   divider: v => v === 'yes' || v === 'no',
   divider_width: validLineWidth,
@@ -87,7 +95,7 @@ export function parseBreak(kind, text = '') {
   }).filter(o => o.raw);
   const get = k => options.find(o => o.known && o.key === k)?.value;
   return { kind, options, start: get('start') || 'new-page', columns: get('columns') ? +get('columns') : null, firstPage: get('first_page') || null,
-    gap: get('gap') ?? null, divider: get('divider') === 'yes',
+    orientation: get('orientation') || null, gap: get('gap') ?? null, divider: get('divider') === 'yes',
     lineWidth: get('divider_width') ?? null, lineStyle: get('divider_style') ?? null, lineColor: get('divider_color') ?? null, balance: get('balance') !== 'no' };
 }
 
@@ -97,12 +105,13 @@ export function parseBreak(kind, text = '') {
  * @param {string} text
  * @param {(at: number) => boolean} [inCode]  Another test for code (the editor's), checked as well.
  * @returns {Array<{ kind: 'break', type: string, start: number, end: number, raw: string, options: Array,
- *   begins: string, columns: number|null, firstPage: string|null, gap: string|null, divider: boolean,
+ *   begins: string, columns: number|null, firstPage: string|null, orientation: string|null, gap: string|null, divider: boolean,
  *   lineWidth: string|null, lineStyle: string|null, lineColor: string|null, balance: boolean }>}  `type` is the break's kind (page, column,
  *   section, or one not known); `begins`, `columns`, and `firstPage` are a section's start:, columns:, and first_page:
  *   (new-page, null, and null when not given); `gap` and `divider` its gap: and divider: (null and false);
  *   `lineWidth`, `lineStyle`, and `lineColor` the line's divider_width:, divider_style:, and divider_color: (null), and
- *   `balance` is false for balance:no.
+ *   `balance` is false for balance:no; `orientation` its orientation: (null), which does nothing in a section that
+ *   begins `continuous`.
  */
 export function findBreaks(text, inCode = () => false) {
   const found = [];
@@ -114,7 +123,7 @@ export function findBreaks(text, inCode = () => false) {
       // {break line} is spaces.js's: a line break, not a page, column, or section break.
       if (m && !inCode(at) && m[1] !== 'line') {
         const b = parseBreak(m[1], m[2] || '');
-        found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns, firstPage: b.firstPage, gap: b.gap, divider: b.divider,
+        found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns, firstPage: b.firstPage, orientation: b.orientation, gap: b.gap, divider: b.divider,
           lineWidth: b.lineWidth, lineStyle: b.lineStyle, lineColor: b.lineColor, balance: b.balance });
       }
     }
@@ -142,8 +151,12 @@ export function breakLabel(b, joiner = ' · ') {
   const start = STARTS.find(s => s.id === (b.begins || 'new-page'));
   return [kind.label, start.words, b.columns && `${b.columns} column${b.columns === 1 ? '' : 's'}`, b.columns > 1 && b.gap && `${b.gap} gap`, b.columns > 1 && b.divider && [lineWords(b), 'line between'].filter(Boolean).join(' '),
     b.columns > 1 && b.balance === false && 'each column filled in turn',
+    turns(b) && b.orientation,
     FIRST_PAGE_CHOICES.find(f => f.id === b.firstPage)?.words].filter(Boolean).join(joiner);
 }
+
+/** Whether a section's orientation: is read: a continuous one shares its first page with the section before. */
+const turns = b => b.type === 'section' && !!b.orientation && valid.orientation(b.orientation) && b.begins !== 'continuous';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -159,7 +172,7 @@ export function breakHTML(b) {
   if (b.type === 'wrap') return WRAP_HTML;
   const cls = ['di-break', 'di-break-' + b.type, b.type === 'section' && 'di-break-start-' + (b.begins || 'new-page')].filter(Boolean).join(' ');
   const first = b.type === 'section' && FIRST_PAGE_CHOICES.some(f => f.id === b.firstPage) ? ` data-di-first-page="${b.firstPage}"` : '';
-  return `<div class="${esc(cls)}" role="separator" aria-label="${esc(breakLabel(b, ', '))}"${first}><span>${esc(breakLabel(b))}</span></div>`;
+  return `<div class="${esc(cls)}" role="separator" aria-label="${esc(breakLabel(b, ', '))}"${first}${turns(b) ? ` data-di-orientation="${b.orientation}"` : ''}><span>${esc(breakLabel(b))}</span></div>`;
 }
 
 /** The wrapper a section with columns puts around what follows it, up to the next section break or the end. */
@@ -210,17 +223,20 @@ export function breakChip(b) {
  * they were written: ones this doesn't know always, `start:`, `columns:`, and `first_page:` while their values don't
  * change. A value changed to the default (start:new-page, columns:1, first_page: none, the section before's) is taken
  * out; a new one goes at the end. Section options go when the kind is no longer a section, `gap:`, `divider:`, and
- * `balance:` when its columns do, and the line's look when its line does. Any of these left undefined stay as they were.
- * @param {{ type: string, begins?: string, columns?: number|null, firstPage?: string|null, gap?: string|null, divider?: boolean }} b
+ * `balance:` when its columns do, the line's look when its line does, and `orientation:` when the section becomes
+ * continuous. Any of these left undefined stay as they were.
+ * @param {{ type: string, begins?: string, columns?: number|null, firstPage?: string|null, gap?: string|null, divider?: boolean, orientation?: string|null }} b
  * @param {{ options: Array }} [was]
  */
 export function writeBreak(b, was = null) {
   const section = b.type === 'section';
   const had = k => was?.options?.find(o => o.known && o.key === k)?.value;
   const many = section && b.columns > 1, hadMany = +had('columns') > 1;
-  const now = { start: b.begins || 'new-page', columns: String(b.columns || 1), first_page: b.firstPage || null };
+  const orientation = b.orientation === undefined ? had('orientation') ?? null : b.orientation || null, own = start => start !== 'continuous';
+  const now = { start: b.begins || 'new-page', columns: String(b.columns || 1), first_page: b.firstPage || null, orientation };
   const want = { start: section && now.start !== 'new-page' ? now.start : null, columns: many ? String(b.columns) : null,
-    first_page: section && valid.first_page(b.firstPage) ? b.firstPage : null };
+    first_page: section && valid.first_page(b.firstPage) ? b.firstPage : null,
+    orientation: section && own(now.start) && orientation && valid.orientation(orientation) ? orientation : null };
   const yes = { divider: 'no', balance: 'yes' };   // the two that are yes or no, and what each is when not given
   for (const [k, name] of Object.entries(LOOK)) now[k] = b[name] === undefined ? had(k) ?? yes[k] ?? null : k in yes ? (b[name] ? 'yes' : 'no') : b[name];
   const read = k => many && (!LINE_LOOK.includes(k) || now.divider === 'yes'), wasRead = k => hadMany && (!LINE_LOOK.includes(k) || had('divider') === 'yes');
@@ -231,12 +247,13 @@ export function writeBreak(b, was = null) {
       if (!section || done[o.key]) continue;
       done[o.key] = true;
       if (o.key in LOOK && !read(o.key)) { if (!wasRead(o.key)) out.push(o.raw); continue; }   // never read there, so not this change's to drop
+      if (o.key === 'orientation' && !own(now.start)) { if (!own(had('start'))) out.push(o.raw); continue; }   // the same
       if (now[o.key] === o.value) out.push(o.raw);
       else if (want[o.key]) out.push(`${o.key}:${want[o.key]}`);
     } else if (section && o.key in want && want[o.key] && !done[o.key]) { done[o.key] = true; out.push(`${o.key}:${want[o.key]}`); }
     else out.push(o.raw);
   }
-  for (const k of ['start', 'columns', ...Object.keys(LOOK), 'first_page']) if (want[k] && !done[k]) out.push(`${k}:${want[k]}`);
+  for (const k of ['start', 'columns', ...Object.keys(LOOK), 'orientation', 'first_page']) if (want[k] && !done[k]) out.push(`${k}:${want[k]}`);
   return `{break ${b.type}${out.length ? ' | ' + out.join(' | ') : ''}}`;
 }
 
@@ -290,7 +307,7 @@ let ids = 0;
  */
 export function openBreak(editor, found) {
   const { el } = editor, n = ++ids;
-  const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns, firstPage: found.firstPage || null, gap: found.gap ?? null, divider: found.divider === true,
+  const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns, firstPage: found.firstPage || null, orientation: found.orientation || null, gap: found.gap ?? null, divider: found.divider === true,
     lineWidth: found.lineWidth ?? null, lineStyle: found.lineStyle ?? null, lineColor: found.lineColor ?? null, balance: found.balance !== false };
   const opened = writeBreak(found, found);
   const opener = document.activeElement;
@@ -334,6 +351,10 @@ export function openBreak(editor, found) {
   divBox.checked = state.divider;
   divBox.addEventListener('change', () => { state.divider = divBox.checked; draw(); });
   const divField = el('div', { class: 'di-break-divider' }, [divBox, el('label', { for: divId, text: 'A line between the columns' })]);
+  const turn = select('orientation', 'This section’s pages', [{ id: '', label: 'As the document’s' }, ...ORIENTATIONS], state.orientation || '', v => { state.orientation = v || null; },
+    'In Print and on paper, up to the next section break.');
+  const turnHint = turn.node.querySelector('.hint'), turnUsual = turnHint.textContent;
+  const turnBox = makeDisclosure(el, { key: 'break-orientation', label: 'Orientation', kids: [turn.node] });
   // The line's look, in one row, once there is a line. A thickness the menu doesn't list stays one of its choices.
   const widths = [['', 'Thin'], ['1pt', '1 pt'], ['1.5pt', '1½ pt'], ['2pt', '2 pt'], ['3pt', '3 pt'], ['4.5pt', '4½ pt'], ['6pt', '6 pt']];
   if (state.lineWidth && !widths.some(w => w[0] === state.lineWidth)) widths.push([state.lineWidth, state.lineWidth]);
@@ -380,7 +401,7 @@ export function openBreak(editor, found) {
   const save = el('button', { type: 'submit', class: 'di-primary', text: 'Save' });
   const titleId = `di-break-${n}-title`;
   const form = el('form', { method: 'dialog' }, [el('h2', { id: titleId, text: 'Break' }),
-    el('div', { class: 'di-break-row' }, [kind.node, begins.node]), kindHint, el('div', { class: 'di-break-row' }, [columns.node, gapField]), divField, lineRow, colorNotes, balField, balHint, firstBox, kept, outBox, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
+    el('div', { class: 'di-break-row' }, [kind.node, begins.node]), kindHint, el('div', { class: 'di-break-row' }, [columns.node, gapField]), divField, lineRow, colorNotes, balField, balHint, turnBox, firstBox, kept, outBox, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
   const dialog = el('dialog', { class: 'di-dialog di-ask di-break-dialog', 'aria-labelledby': titleId }, [form]);
   editor.root.append(dialog);
 
@@ -392,6 +413,13 @@ export function openBreak(editor, found) {
   function draw() {
     const section = state.type === 'section', many = section && state.columns > 1;
     for (const x of [begins.node, columns.node, firstBox]) x.hidden = !section;
+    // A section that starts on the same page shares it with the section before, so it can't turn: the choice stays in
+    // sight, and says what to change (Randal, 2 Jan 2027, who looked for it there).
+    const shares = state.begins === 'continuous';
+    turnBox.hidden = !section; turn.select.disabled = shares;
+    const why = shares ? 'This section starts on the same page as the one before, so it can’t turn. To turn it, choose “On a new page” under “The section starts”.' : turnUsual;
+    if (turnHint.textContent !== why) turnHint.textContent = why;
+    turnBox.setSummary(shares ? 'Needs a new page' : turn.select.selectedOptions[0]?.textContent || '');
     gapField.hidden = divField.hidden = balField.hidden = !many;
     lineRow.hidden = !many || !state.divider;
     balHint.hidden = !many || state.balance;

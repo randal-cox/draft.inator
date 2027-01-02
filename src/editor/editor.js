@@ -74,7 +74,7 @@ import { openNewComment, openThread, openCommentsList, openCommentWalk, drawComm
 import { personOf } from './people.js';
 import { copyReport, reportDate } from './report.js';
 import { parseFigure, readParams, resolveRenderers, drawingKey, renderFigure, stampSVG, renderStatic, findJsFigures, DEFAULT_TIMEOUT, SHARED_OPTIONS } from './js-figures.js';
-import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, turnedPrintCSS, paperToChoose, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
+import { printHTML, printCSS, paperArticle as paperHTMLOf, paperClass, pageSetup, turnedPrintCSS, turnedSheetsCSS, paperToChoose, runningTitle, PRINT_BOX_CSS, PRINT_CSS, boxValueCSS } from './print.js';
 import { findSlotBlocks, slotHTML, frontMatterValues, joinNames, customPages, htmlSections, SLOTS } from './pages.js';
 import { resolveImages, hostImageURL, importedImage, imageProblems as imageProblemsIn, imageProblemsText } from './images.js';
 import { keptCues, cueSuggestions, refreshCues, undescribedDois, resolveDoi, openCueReview, newsworthy } from './cues.js';
@@ -3016,7 +3016,9 @@ export function mountEditor(root, options = {}) {
   }
   // How much of the paper's width the notes have now: enough to read, however small the page is drawn.
   function notesShare() {
-    const wide = Math.min(pagesHost.clientWidth, sheetsEl.querySelector('.di-sheet')?.offsetWidth || Infinity);
+    // The narrowest page decides, as drawn (fitPages fits the widest: a section can lie on its side).
+    const widths = [...sheetsEl.querySelectorAll('.di-sheet')].map(s => s.offsetWidth);
+    const wide = widths.length ? Math.min(...widths) * Math.min(1, pagesHost.clientWidth / Math.max(1, ...widths)) : pagesHost.clientWidth;
     return Math.min(0.45, Math.max(NOTES_SHARE, (NOTE_WIDTH + 24) / Math.max(1, wide)));
   }
   function placeNotes() {
@@ -3033,6 +3035,15 @@ export function mountEditor(root, options = {}) {
       const first = papers[0].getBoundingClientRect(), edge = X(papers[0].querySelector('.di-sheet').getBoundingClientRect().right), left = Math.round(edge + 16);
       notesEl.style.setProperty('left', `${left}px`);
       notesEl.style.setProperty('width', `${Math.floor(X(first.right) - left - 8)}px`);
+      // A page that lies the other way from the first has its notes at its own edge.
+      const spot = new Map(papers.map(p => {
+        const r = p.getBoundingClientRect(), e = X(p.querySelector('.di-sheet').getBoundingClientRect().right), l = Math.round(e + 16);
+        return [p, Math.abs(e - edge) < 1 ? { edge, left } : { edge: e, left: l, width: Math.floor(X(r.right) - l - 8) }];
+      }));
+      for (const [paper, list] of on) for (const { n } of list) {
+        const at = spot.get(paper);
+        n.style.setProperty('left', at.width ? `${at.left - left}px` : ''); n.style.setProperty('width', at.width ? `${at.width}px` : ''); n.style.setProperty('right', at.width ? 'auto' : '');
+      }
       for (const list of on.values()) for (const x of list) x.height = x.n.offsetHeight;
       // More notes than a page's paper holds: the paper goes on below the page, so every one is beside its own page.
       const GAP = 10, z = first.width / papers[0].offsetWidth || 1;
@@ -3044,11 +3055,11 @@ export function mountEditor(root, options = {}) {
       if (grew) fitPages();
       const lines = [];
       for (const [paper, list] of on) {
-        const p = paper.getBoundingClientRect(), at = list.map(({ m }) => m.getClientRects()[0] || m.getBoundingClientRect());
+        const own = spot.get(paper), p = paper.getBoundingClientRect(), at = list.map(({ m }) => m.getClientRects()[0] || m.getBoundingClientRect());
         const tops = stackNotes(list.map((x, i) => ({ at: Y(at[i].top), height: x.height })), { gap: GAP, top: Y(p.top) + GAP, bottom: Y(p.bottom) - GAP });
         list.forEach(({ n }, i) => {
           n.style.setProperty('top', `${Math.round(tops[i])}px`);
-          lines.push({ id: n.dataset.diComment, urgent: n.classList.contains('di-note-urgent'), d: linePath({ x: X(at[i].right), y: Y(at[i].bottom) }, edge, { x: left, y: Math.round(tops[i]) + 16 }) });
+          lines.push({ id: n.dataset.diComment, urgent: n.classList.contains('di-note-urgent'), d: linePath({ x: X(at[i].right), y: Y(at[i].bottom) }, own.edge, { x: own.left, y: Math.round(tops[i]) + 16 }) });
         });
       }
       drawLines(linesEl, lines);
@@ -4148,12 +4159,12 @@ export function mountEditor(root, options = {}) {
   // Whether Print prints the drawn pages: in Pages layout (what you see), and whenever the document's headers, footers,
   // or numbering are its own, or a section sets its own (pages.js, customPages), since CSS can't restart page numbers
   // or count a section's pages, and Firefox and Safari draw no CSS headers at all. And whenever a section has columns,
-  // which Safari doesn't print from CSS (print-columns.js). And in WebKit, a landscape page: only drawn pages can be turned
+  // which Safari doesn't print from CSS (print-columns.js), or pages that lie their own way. And in WebKit, a landscape page: only drawn pages can be turned
   // to fill its upright paper (print.js, turnedPrintCSS).
   const printsPages = () => {
     if (pageView === 'pages' || (WEBKIT && turnedPrintCSS(pageSetup(printSettings())))) return true;
     const article = pagesArticle();
-    return /<div class="di-columns\b/.test(article) || customPages(docSettings(), htmlSections(article));
+    return /<div class="di-columns\b/.test(article) || / data-di-orientation="/.test(article) || customPages(docSettings(), htmlSections(article));
   };
   // WebKit's print window isn't told the page's paper, so a page on any but the everyday one says which to choose there,
   // once for each size. Drawn pages turn to fill upright paper by themselves; text that flows onto the paper can't (a host's
@@ -4204,7 +4215,7 @@ export function mountEditor(root, options = {}) {
     try {
       const sheet = new win.CSSStyleSheet();
       sheet.replaceSync(pagesCSS(r.setup, r.article) +
-        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : '') + turnedPrintCSS(r.setup));
+        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : '') + (r.mixed ? turnedSheetsCSS(r.setup) : '') + turnedPrintCSS(r.setup, { mixed: r.mixed }));
       doc.adoptedStyleSheets = [sheet];
     } catch { /* a browser without constructable stylesheets prints the pages unstyled rather than not at all */ }
     await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
@@ -4863,8 +4874,8 @@ export function mountEditor(root, options = {}) {
     if (pagesSheet) pagesSheet.replaceSync(pagesCSS(setup, article) + '\n' + PAGE_COMMENT_CSS + notedCSS(setup));
     into.replaceChildren();
     try {
-      const r = await paginate({ html: article, into, settings: ps.settings, ctx: pageContext(), articleClass: paperClass(ps), canceled: () => run !== pagesRun });
-      return { ...r, setup, article, text: source.value, access: viewKey(), settings: JSON.stringify(ps.settings) };
+      const r = await paginate({ html: article, into, settings: ps.settings, setup, ctx: pageContext(), articleClass: paperClass(ps), canceled: () => run !== pagesRun });
+      return { ...r, setup, mixed: r.pages.some(p => p.sheet.matches('.di-sheet-turned')), article, text: source.value, access: viewKey(), settings: JSON.stringify(ps.settings) };
     } catch (e) { if (e === paginate.CANCELED) return null; throw e; }
   }
   function pagesSoon(delay = 450) {
@@ -4890,9 +4901,9 @@ export function mountEditor(root, options = {}) {
   }
   // The pages fit the pane's width (never larger than life): scaled as a picture is, so the lines stay as they print.
   function fitPages() {
-    const first = sheetsEl.querySelector('.di-sheet');
-    if (!first) { pagesHost.style.height = ''; return; }
-    const room = pagesHost.clientWidth, w = first.offsetWidth;
+    const all = [...sheetsEl.querySelectorAll('.di-sheet')];
+    if (!all.length) { pagesHost.style.height = ''; return; }
+    const room = pagesHost.clientWidth, w = Math.max(...all.map(s => s.offsetWidth));   // the widest: a section can lie on its side
     const z = Math.min(1, room / Math.max(1, w));
     sheetsEl.style.transform = z < 1 ? `scale(${z})` : '';
     pagesHost.style.height = Math.ceil(sheetsEl.offsetHeight * z) + 'px';

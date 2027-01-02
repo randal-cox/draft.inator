@@ -76,6 +76,12 @@ function paperOf(p) {
   return { width, height, margin: short < 180 ? `${Math.round(short * 0.12)}mm` : width.endsWith('in') ? '1in' : '25mm' };
 }
 
+/** The same page the other way around, for a section whose `orientation` isn't how the page lies; else null. */
+export function turnedSetup(setup, orientation) {
+  const w = lengthMM(setup.width), h = lengthMM(setup.height);
+  return (orientation === 'landscape' && w < h) || (orientation === 'portrait' && w > h) ? { ...setup, width: setup.height, height: setup.width } : null;
+}
+
 /** The room a page leaves for its text inside the margins, in millimeters: { width, height } (0 when there is none). */
 export function textRoom({ width, height, margin: m }) {
   const room = (all, a, b) => Math.max(0, lengthMM(all) - (lengthMM(a) ?? 0) - (lengthMM(b) ?? 0));
@@ -88,6 +94,9 @@ export function shortPageCSS(setup) {
   return most > 0 && most < 130 ? `.di-paper .fig img { max-height: ${most}mm; }` : '';
 }
 
+/** How tall a picture can be on a page, in millimeters: PRINT_CSS's 13 cm, or less on a short one (shortPageCSS). */
+export const figureMost = setup => Math.min(130, Math.floor(textRoom(setup).height * 0.8) || 130);
+
 /**
  * Landscape pages drawn as sheets (paginate.js, comment-notes.js), for a browser that prints them on upright paper:
  * WebKit (Safari, 27.2) ignores `@page { size }` and prints on the print window's paper, upright unless the writer
@@ -97,18 +106,30 @@ export function shortPageCSS(setup) {
  * 990 px lying, so the line is just past the sheet's shorter side. A browser that honors the size never meets it.
  * Nearly square paper is left as it is. The scale keeps rounding from running a sheet onto a page after it.
  */
-export function turnedPrintCSS(setup) {
+export function turnedPrintCSS(setup, { mixed = false } = {}) {
+  // Sections that lie the other way (paginate.js, di-sheet-turned): of the two kinds of sheet, the one lying is turned.
+  const other = mixed && lengthMM(setup.width) < lengthMM(setup.height);
+  if (other) setup = { ...setup, width: setup.height, height: setup.width };
+  const pick = (c, x) => (!mixed ? c : other ? `${c}${x}` : `${c}:not(${x})`);
   const w = lengthMM(setup.width), h = lengthMM(setup.height), mm = n => `${Math.round(n * 1000) / 1000}mm`;
   if (!(w > h * 1.15)) return '';
   return `
 @media print {
   body { container-type: inline-size; }
   @container (max-width: ${mm(h * 1.04)}) {
-    .di-sheets > :is(.di-sheet, .di-noted) { transform: translateX(${mm(h)}) rotate(90deg) scale(.995); transform-origin: 0 0; margin: 0 ${mm(h - w)} ${mm(w - h - 1)} 0; }
-    .di-sheets > .di-noted-more { width: ${mm(h)}; }
-  }
+    ${`.di-sheets > :is(${pick('.di-sheet', '.di-sheet-turned')}, ${pick('.di-noted', '.di-noted-turned')})`} { transform: translateX(${mm(h)}) rotate(90deg) scale(.995); transform-origin: 0 0; margin: 0 ${mm(h - w)} ${mm(w - h - 1)} 0; }
+${other ? '' : `    .di-sheets > .di-noted-more { width: ${mm(h)}; }\n`}  }
 }`;
 }
+
+/** The drawn sheets of sections that lie the other way, on paper: pages of their own size, where the browser honors one. */
+export const turnedSheetsCSS = setup => `
+@page di-turned { size: ${setup.height} ${setup.width}; margin: 0; }
+@media print {
+  .di-sheets > :is(.di-sheet-turned, .di-noted-turned) { page: di-turned; }
+  .di-sheet.di-sheet-turned, .di-noted.di-noted-turned { height: calc(${setup.width} - 1px); }
+  .di-noted-turned > .di-sheet.di-sheet-turned { height: ${setup.width} !important; }
+}`;
 
 /**
  * The paper to choose in the print window, in words ("11 × 13 in", "A5"), where the browser can't say it itself and the
@@ -294,11 +315,11 @@ export function runningTitle(o = {}) {
 }
 
 // The article's sections, when the headers and footers need them in CSS (a slot uses {section}, or a section break
-// sets slots of its own): each gets a named page.
+// sets slots of its own), or one lies its own way: each gets a named page.
 function printSections(o) {
   const level = o.settings?.numbering?.section_level || 2;
   const sections = htmlSections(paperArticle(o.article, o), level);
-  return { sections, named: sections.length > 1 && usesSection(o.settings, sections) };
+  return { sections, named: sections.length > 1 && (usesSection(o.settings, sections) || sections.some(s => s.orientation)) };
 }
 
 /**
@@ -317,13 +338,15 @@ export function printCSS(o = {}) {
   const pages = pageBoxCSS(o.settings, { setup: p, title: runningTitle(o), date: formatDate(o.date, o.locale), author: o.author || '',
     sections, named, pageNumbers: o.pageNumbers !== false, face });
   const sectionRules = named ? '\n' + sections.slice(1).map((x, i) => `.di-paper .di-section-${i + 1} { page: di-section-${i + 1}; }`).join('\n') : '';
+  // Sections that lie the other way: their named page's size, and how tall a picture can be on it.
+  const turned = named ? sections.flatMap((x, i) => { const t = i && turnedSetup(p, x.orientation); return t ? [`@page di-section-${i} { size: ${t.width} ${t.height}; }\n.di-paper .di-section-${i} .fig img { max-height: ${figureMost(t)}mm; }`] : []; }).join('\n') : '';
   return `${PRINT_CSS}
 ${BOX_CSS.trim()}
 ${PRINT_BOX_CSS}
 ${LINE_BREAK_CSS}
 ${ALIGN_CSS.trim()}${values ? '\n' + values : ''}${sectionRules}
 ${shortPageCSS(p)}
-${pages}
+${pages}${turned ? '\n' + turned : ''}
 @media screen {
   html { background: #e9e7e3; }
   body { box-sizing: border-box; width: ${p.width}; min-height: ${p.height}; margin: 2rem auto; padding: ${m.top} ${m.right} ${m.bottom} ${m.left};

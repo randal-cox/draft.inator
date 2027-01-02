@@ -48,7 +48,7 @@ A small release about the printed page (Randal, 1 Jan 2027).
 - [x] Column gap and divider line (Randal, 1 Jan 2027).
 - [x] The column line's own look: its thickness, style, and color (Randal, 1 Jan 2027).
 - [x] Column balancing.
-- [ ] Page orientation per section.
+- [x] Page orientation per section.
 - [ ] The `{heading}` running-head token.
 - [ ] Watermarks (Randal, 1 Jan 2027; for later): DRAFT, DO NOT DISTRIBUTE, or words of the writer's own, faint across every
       page in Print and on paper, as Google Docs has.
