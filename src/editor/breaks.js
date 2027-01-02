@@ -325,6 +325,7 @@ export function openBreak(editor, found) {
   const divField = el('div', { class: 'di-break-divider' }, [divBox, el('label', { for: divId, text: 'A line between the columns' })]);
   const turn = select('orientation', 'This section’s pages', [{ id: '', label: 'As the document’s' }, ...ORIENTATIONS], state.orientation || '', v => { state.orientation = v || null; },
     'In Print and on paper, up to the next section break.');
+  const turnHint = turn.node.querySelector('.hint'), turnUsual = turnHint.textContent;
   const turnBox = makeDisclosure(el, { key: 'break-orientation', label: 'Orientation', kids: [turn.node] });
   const first = select('first', 'Headers and footers on it', [{ id: '', label: 'As the section before' }, ...FIRST_PAGE_CHOICES], state.firstPage || '', v => { state.firstPage = v || null; },
     'For this section’s first page only. To give the section a header or footer of its own, use Insert, Header or footer, in the section.');
@@ -347,8 +348,13 @@ export function openBreak(editor, found) {
     const section = state.type === 'section', many = section && state.columns > 1;
     for (const x of [begins.node, columns.node, firstBox]) x.hidden = !section;
     gapField.hidden = divField.hidden = !many;
-    turnBox.hidden = !section || state.begins === 'continuous';   // it would share a page with the section before
-    turnBox.setSummary(turn.select.selectedOptions[0]?.textContent || '');
+    // A section that starts on the same page shares it with the section before, so it can't turn: the choice stays in
+    // sight, and says what to change (Randal, 2 Jan 2027, who looked for it there).
+    const shares = state.begins === 'continuous';
+    turnBox.hidden = !section; turn.select.disabled = shares;
+    const why = shares ? 'This section starts on the same page as the one before, so it can’t turn. To turn it, choose “On a new page” under “The section starts”.' : turnUsual;
+    if (turnHint.textContent !== why) turnHint.textContent = why;
+    turnBox.setSummary(shares ? 'Needs a new page' : turn.select.selectedOptions[0]?.textContent || '');
     kindHint.textContent = kinds.find(k => k.id === state.type)?.hint || '';
     firstBox.setSummary(first.select.selectedOptions[0]?.textContent || '');
     out.textContent = writeBreak(state, found);
