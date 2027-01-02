@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Print across sheets…: one large page on several sheets of everyday paper, to be joined** (Randal, 1 Jan 2027). It is in
+  the File menu where a page is larger than Letter or A4, such as 11 × 13 inches. Choose the sheets and the overlap; a
+  small drawing shows the pieces, and the dialog says how many sheets it takes. Each sheet has a dashed line to cut along,
+  ticks where the next sheet goes, and its row and column at the foot. Nothing is saved in the page. Tests:
+  `tiles.test.js`, `print-sheets.check.cjs`.
 - **Landscape, and paper of any size** (Randal, 1 Jan 2027). Document settings → Page has **Portrait** and **Landscape**,
   and **Custom** under Paper size, with a width and a height (`11in`, `28cm`, `280mm`). Choosing Landscape turns a custom
   page's sides, and typing a page wider than tall makes it landscape. The small page, Print, Annotated, and paper follow. A

@@ -603,6 +603,10 @@ a height with their units, such as `11in` and `13in`, or `28cm`. Each can be fro
 10 meters (393 inches), for a poster or a banner. If the width is more than the height, the page is landscape. The whole
 document has one paper and one orientation.
 
+If your page is larger than your printer's paper, choose **File → Print across sheets…**. It prints each page in pieces on
+Letter, A4, or Legal, at full size. Cut each sheet along its dashed lines, and lay it over the sheet on its left or above,
+with the cut edge at the small ticks. The line at the foot of each sheet says which piece it is.
+
 Chrome, Edge, and Firefox take the paper from the page when you print. Safari doesn't, so there:
 
 - a landscape page is turned to fill upright paper, so you needn't choose Landscape (if you do, it prints straight);

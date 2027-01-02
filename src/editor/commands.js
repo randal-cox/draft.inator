@@ -179,7 +179,7 @@ export const SYNONYMS = Object.freeze({
   print: ['pdf', 'paper'], undo: ['back'], redo: ['again'], 'select-all': ['everything'], find: ['search', 'replace'],
   'find-versions': ['search history'], tidy: ['chips', 'markers'], toolbar: ['buttons'], 'toolbar-customize': ['buttons', 'arrange toolbar'],
   plain: ['focus', 'distraction free', 'just text'], proofread: ['grammar', 'spelling', 'grammarly'],
-  'show-resolved': ['resolved comments'], 'preview-comments': ['highlights'], 'print-comments': ['pdf', 'paper', 'margin'],
+  'show-resolved': ['resolved comments'], 'preview-comments': ['highlights'], 'print-comments': ['pdf', 'paper', 'margin'], 'print-tiles': ['poster', 'tile', 'large paper', 'join', 'several sheets'],
   count: ['word', 'word count', 'words', 'characters', 'length', 'statistics'], comments: ['threads', 'discussion', 'review'],
   'compare-versions': ['diff', 'changes', 'compare'], 'who-wrote-what': ['authorship', 'blame', 'authors'],
   'check-cues': ['citations', 'cues'], 'layout-toggle': ['preview', 'side by side'], 'view-web': ['web page'], 'view-pages': ['pages', 'print layout', 'pagination'], 'view-annotated': ['comments', 'margin', 'sidebar', 'notes', 'review'], 'page-settings': ['paper size', 'margins', 'headers', 'footers', 'page setup'],

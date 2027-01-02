@@ -777,6 +777,14 @@ Figure block's parse: its width, or a `width:` among the options it keeps as wri
 preview: `data-di-fig-width` to `--di-fig-width` through the CSSOM, never a style attribute), `figureWidthCSS(html)`
 (the same as print rules).
 
+### tiles.js
+
+One large page on several sheets, to be joined (File → Print across sheets…). `tilePlan(page, paper, { overlap, edge, lying })`
+(pure: how the sheets lie, how many across and down, and each piece's place and size, in millimeters; `fits` when one sheet
+is enough), `largerThanUsual(setup, locale)`, `pieceWords(piece, plan, page, pages)` (a sheet's foot), `tilesCSS(plan)`,
+`tileSheets(into, setup, { paper, overlap })` (the drawn pages on their sheets; returns how many), `askTiles(o)` (the dialog:
+`{ paper, overlap }` or `null`), `TILE_PAPERS`, `TILE_EDGE` (the blank edge, 10 mm), and `MOST_TILES` (400).
+
 ### column-style.js
 
 The space and line between a section's columns (`gap:1cm`, `divider:yes` on a section break). `validGap(v)` (0, or a

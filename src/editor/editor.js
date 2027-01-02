@@ -38,6 +38,7 @@ import { ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, clampZoom, readZoom, zoomStep, zoomScale
 import { findBoxes, boxPresets, boxOpenHTML, BOX_CLOSE, BOX_CSS, applyBoxStyles, boxChips, boxAt } from './box.js';
 import { findAligns, alignOpenHTML, ALIGN_CLOSE, ALIGN_CSS, alignChips, alignInsert, alignRemove, writeAlignOpen, SIDES as ALIGN_SIDES } from './align.js';
 import { paginate, sheetCSS, partAt } from './paginate.js';
+import { askTiles, tileSheets, tilePlan, tilesCSS, largerThanUsual } from './tiles.js';
 import { setPrintColumns, PRINT_COLUMNS_CSS } from './print-columns.js';
 import { readFrontMatter, writeFrontMatter } from './yaml.js';
 import { findBreaks, breakChip, breakInsert, breakHTML, columnsOpen, COLUMNS_CLOSE, openBreak, KINDS as BREAK_KINDS, headingClears, CLEAR_HTML, afterFloat } from './breaks.js';
@@ -941,6 +942,8 @@ export function mountEditor(root, options = {}) {
   const discardItem = CLOSE.discard ? mi('discard', REG.get('discard').label, { extra: { disabled: true } }) : null;
   // File → Print with comments…: the drawn pages with their notes, so only where the editor prints those itself.
   const printNotesItem = COMMENTS_ON && FILE.print === true && FILE.printOptions?.pages !== false && typeof FILE.printOptions?.render !== 'function' ? mi('print-comments', 'Print with comments…', { extra: { hidden: true } }) : null;
+  // File → Print across sheets…: shown where a page is larger than the locale's everyday paper (tiles.js).
+  const printTilesItem = FILE.print === true && FILE.printOptions?.pages !== false && typeof FILE.printOptions?.render !== 'function' ? mi('print-tiles', 'Print across sheets…', { extra: { hidden: true } }) : null;
   const MENUS = [
     ['File', [FILE.new && mi('file-new', 'New'), FILE.open && mi('file-open', 'Open…'),
       FILE.importFile && mi('open', 'Import a file…'), ...IMPORT_SOURCES.map((x, i) => mi('import-source-' + i, x.label)),
@@ -951,7 +954,7 @@ export function mountEditor(root, options = {}) {
       CLOSE.on && mi('done', CLOSE.doneLabel, { key: REG.get('done').key }), discardItem, sep(),
       ...FILE.more.map((x, i) => (x.items ? submenu(x.label, x.items.map((y, j) => mi(`more-${i}-${j}`, y.label))) : mi('more-' + i, x.label))), sep(),
       FILE.settings && mi('settings', 'Document settings…'), sep(),
-      exportSub, ACCESS_ON && mi('access-copy', 'Download this copy (.md)'), FILE.print && mi('print', 'Print…', { key: 'P' }), printNotesItem]],
+      exportSub, ACCESS_ON && mi('access-copy', 'Download this copy (.md)'), FILE.print && mi('print', 'Print…', { key: 'P' }), printTilesItem, printNotesItem]],
     ['Edit', [EDIT.undo && mi('undo', 'Undo', { key: 'Z' }), EDIT.redo && mi('redo', 'Redo', { key: 'Shift+Z' }), sep(),
       EDIT.cut && mi('cut', 'Cut', { key: 'X' }), EDIT.copy && mi('copy', 'Copy', { key: 'C' }), canPaste && mi('paste', 'Paste', { key: 'V' }),
       EDIT.selectAll && mi('select-all', 'Select all', { key: 'A' }), sep(),
@@ -2085,6 +2088,7 @@ export function mountEditor(root, options = {}) {
     for (const done of rendered.splice(0)) done();
     if (sourceFocused()) followCaret();
     if (pageView === 'pages') pagesSoon();
+    if (printTilesItem) printTilesItem.hidden = !largerThanUsual(pageSetup(printSettings()), navigator.language);
   }
 
   // ---------- Editing text ----------
@@ -4179,7 +4183,7 @@ export function mountEditor(root, options = {}) {
       root.append(ask); ask.showModal(); go.focus();
     });
   }
-  async function printDrawnPages(opener, { notes = false } = {}) {
+  async function printDrawnPages(opener, { notes = false, tiles = null } = {}) {
     let r = notes ? null : pagesDrawn && pageView === 'pages' && pagesDrawn.text === source.value && pagesDrawn.access === viewKey() && pagesDrawn.settings === JSON.stringify(printSettings().settings) ? pagesDrawn : null;
     if (!r) {
       // Measured in a place of its own: outside Pages layout the pages' own pane is hidden, where nothing has a size,
@@ -4204,7 +4208,7 @@ export function mountEditor(root, options = {}) {
     try {
       const sheet = new win.CSSStyleSheet();
       sheet.replaceSync(pagesCSS(r.setup, r.article) +
-        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : '') + turnedPrintCSS(r.setup));
+        `\nhtml, body { margin: 0; background: #fff; }\n@page { size: ${r.setup.width} ${r.setup.height}; margin: 0; }\n@media print { .di-sheet { height: calc(${r.setup.height} - 1px); } }` + PRINT_COLUMNS_CSS + (notes ? notePrintCSS(r.setup) : '') + (tiles ? tiled(r.setup, tiles) : turnedPrintCSS(r.setup)));
       doc.adoptedStyleSheets = [sheet];
     } catch { /* a browser without constructable stylesheets prints the pages unstyled rather than not at all */ }
     await Promise.all([...doc.images].map(img => img.complete ? null : new Promise(ok => {
@@ -4212,6 +4216,7 @@ export function mountEditor(root, options = {}) {
     await doc.fonts?.ready;
     setPrintColumns(doc.querySelector('.di-sheets'));
     const noted = notes ? notePages(doc.querySelector('.di-sheets'), commentBridge(), id => threadsNow().find(t => t.id === id && (t.open || showResolved)) || null) : 0;
+    const sheets = tiles ? tileSheets(doc.querySelector('.di-sheets'), r.setup, tiles) : 0;
     const done = () => {
       if (opener?.isConnected && opener !== document.body) opener.focus(); else source.focus();
       setTimeout(() => { if (printFrame === frame) { frame.remove(); printFrame = null; } }, 500);
@@ -4219,7 +4224,18 @@ export function mountEditor(root, options = {}) {
     win.addEventListener('afterprint', done, { once: true });
     win.focus();
     win.print();
-    announce(`Printing the article: ${r.pages.length} page${r.pages.length === 1 ? '' : 's'}, ${notes ? `with ${noted} comment${noted === 1 ? '' : 's'} beside them` : 'as Pages shows them'}.`);
+    announce(tiles ? `Printing the article across ${sheets} sheets.` : `Printing the article: ${r.pages.length} page${r.pages.length === 1 ? '' : 's'}, ${notes ? `with ${noted} comment${noted === 1 ? '' : 's'} beside them` : 'as Pages shows them'}.`);
+  }
+  // Sheets that lie on their side are turned in WebKit, as landscape pages are.
+  const tiled = (setup, tiles) => { const plan = tilePlan(setup, tiles.paper, tiles); return tilesCSS(plan) + turnedPrintCSS({ width: `${plan.width}mm`, height: `${plan.height}mm` }); };
+  // File → Print across sheets…: each page in pieces on everyday paper, to be joined (tiles.js). Comments stay out.
+  async function printAcross() {
+    const opener = document.activeElement;
+    feed.flush();
+    if (accessBlocked('Print')) return;
+    const pages = pageView === 'pages' && pagesDrawn?.text === source.value ? pagesDrawn.pages.length : null;
+    const tiles = await askTiles({ el, root, setup: pageSetup(printSettings()), pages, locale: navigator.language, webkit: WEBKIT });
+    if (tiles) await printDrawnPages(opener, { tiles }); else opener?.focus?.();
   }
   // File → Print with comments…: the pages with their notes at the right. The choice is the command itself, never a
   // setting, so Print… can't take comments along by mistake. The comments shown now: open ones, and resolved ones where
@@ -4280,6 +4296,7 @@ export function mountEditor(root, options = {}) {
     save: doSave,
     print: () => { printArticle(); },
     'print-comments': () => { printWithComments(); },
+    'print-tiles': () => { printAcross(); },
     ...Object.fromEntries(FILE.export.map(x => ['export-' + x, exportAs[x]])),
     ...Object.fromEntries([['file-new', FILE.new], ['file-open', FILE.open], ['save-version', FILE.saveVersion], ['versions', FILE.versions],
       ['settings', FILE.settings]].filter(([, fn]) => typeof fn === 'function').map(([k, fn]) => [k, hostItem(fn)]))

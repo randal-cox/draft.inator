@@ -1154,6 +1154,13 @@
 .di-break-dialog .di-disclosure-body { gap: .5rem; padding-bottom: .7rem; }
 @media (max-width: 26rem) { .di-break-dialog .di-break-row { grid-template-columns: minmax(0, 1fr); } }
 .di-break-dialog .di-break-divider { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 .75rem; }
+/* Print across sheets (tiles.js). */
+.di-tiles-shown { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; }
+.di-tiles-picture { flex: none; width: 7rem; }
+.di-tiles-drawing { display: block; width: 100%; max-height: 9rem; }
+.di-tiles-drawing .di-tiles-page { fill: var(--di-surface); stroke: var(--di-muted); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.di-tiles-drawing line { stroke: var(--di-accent); stroke-width: 1.5px; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
+.di-tiles-says { margin: 0; }
 .di-editor .di-danger { color: var(--di-error, #b3261e); }
 
 /* Working signs: a small spinner beside "Bringing in …" and "Updating the preview…". Still for reduced motion. */
