@@ -278,10 +278,13 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   const threadId = root => { if (!threadIds.has(root)) threadIds.set(root, `gc${threadIds.size + 1}`); return threadIds.get(root); };
   // Footnotes and endnotes become Markdown footnotes ([^1] in the text, "[^1]: …" at the end), numbered in the order
   // the text first refers to them.
-  const noteXml = {};
+  const noteXml = {}, noteRels = {};   // a note's links are numbered in its own part's relationships, not the document's
   for (const kind of ['footnotes', 'endnotes']) {
     const x = await readXml(`word/${kind}.xml`);
     if (!x) continue;
+    noteRels[kind] = {};
+    const own = await readXml(`word/_rels/${kind}.xml.rels`);
+    if (own) for (const r of own.getElementsByTagNameNS('*', 'Relationship')) noteRels[kind][attr(r, 'Id')] = { target: attr(r, 'Target'), external: attr(r, 'TargetMode') === 'External' };
     for (const n of x.getElementsByTagNameNS('*', kind.slice(0, -1))) {
       const type = attr(n, 'type');
       if (!type || type === 'normal') noteXml[kind + ':' + attr(n, 'id')] = n;
@@ -977,7 +980,9 @@ export async function docxToMarkdown(bytes, { parseXML = s => new DOMParser().pa
   for (let k = 0; k < noteOrder.length; k++) {   // a note can refer to another: the list may grow as it's read
     const n = noteXml[noteOrder[k]];
     if (!n) { missingNotes++; noteBlocks.push(`[^${k + 1}]: (This note's text wasn't in the file.)`); continue; }
+    const was = rels; rels = noteRels[noteOrder[k].split(':')[0]];
     const paras = kids(n).filter(p => local(p) === 'p').map(p => flat(inline(p)).replace(/^\s+|\s+$/g, '')).filter(Boolean);
+    rels = was;
     noteBlocks.push(`[^${k + 1}]: ` + (paras.join('\n\n    ') || ' '));
     carried.footnotes++;
   }
