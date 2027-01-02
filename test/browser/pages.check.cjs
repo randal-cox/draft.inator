@@ -384,6 +384,25 @@ const pastNote = async page => { if (KIND === 'webkit') await page.locator('dial
     await context.close();
   });
 
+  await check('{heading}: each page says the first heading that starts on it, or the one still running; deeper ones don’t count; print too', async () => {
+    const { page, context } = await open(browser), W = n => 'The ferry crossed at dawn and came back with salt. '.repeat(n);
+    try {
+      await page.evaluate(t => { window.draftEditor.pageView = 'pages'; window.draftEditor.text = t; },
+        `{header left}\n{heading}\n{header end}\n\n# Crossings\n\n${W(8)}\n\n## The ferry\n\n${W(70)}\n\n### Salt\n\n${W(4)}\n\n## The *river*\n\n${W(3)}\n\n## The bell\n\n${W(60)}\n`);
+      await page.waitForTimeout(2200);
+      const r = await page.evaluate(() => [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheets .di-sheet')].map(s => [s.querySelector('.di-sheet-head .di-slot-left').textContent, [...s.querySelectorAll('.di-sheet-body :is(h1, h2)')].map(h => h.textContent.trim())]));
+      let held = '';
+      for (const [said, on] of r) { assert.equal(said, on[0] ?? held, JSON.stringify(r)); held = on.at(-1) ?? held; }
+      // The settings box says what page 2 really shows.
+      await page.evaluate(() => { window.draftEditor.text = window.draftEditor.text.replace(/^\{header left\}[\s\S]*?\{header end\}\n\n/, ''); window.draftEditor.openDocumentSettings(); });
+      await page.waitForTimeout(1500);
+      const d = page.locator('dialog.di-doc-dialog'); await d.getByRole('tab', { name: 'Page' }).click(); await d.getByRole('button', { name: /^Upper left/ }).click();
+      await d.locator('.di-slot-input').filter({ visible: true }).fill('{heading}');
+      const second = await page.evaluate(() => { const on = [...document.querySelector('.di-pages').shadowRoot.querySelectorAll('.di-sheets .di-sheet')].map(s => [...s.querySelectorAll('.di-sheet-body :is(h1, h2)')].map(h => h.textContent.trim())); return on[1][0] ?? on[0].at(-1); });
+      assert.match(await d.textContent(), new RegExp(`On page 2 it reads: “${second}”`));
+      assert.ok(r.length > 3 && r.some(([s, on]) => s === 'The ferry' && !on.length) && r.some(([s, on]) => s === 'The bell' && !on.length), JSON.stringify(r));
+    } finally { await context.close(); }
+  });
   await check('Landscape on upright paper: each sheet turned to fill it, straight on landscape paper and where the browser takes the size; Safari says what it can’t choose', async () => {
     const { page, context } = await open(browser);
     await waitPages(page);

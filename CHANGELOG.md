@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`{heading}`: a running head that follows the headings** (Randal, 1 Jan 2027). In a header or footer, it says the first
+  heading that starts on the page, or else the one before it, so a long article with no section breaks can say where the
+  reader is. It counts `##` headings and above (the document's section level). In Document settings, Page, it is the
+  **Heading** button. Additive. Tests: `pages.test.js`, `pages.check.cjs`.
 - **A section can lie its own way** (Randal, 1 Jan 2027). In the Break dialog, **Orientation** turns a section's pages:
   `orientation:landscape` for a wide table in a portrait paper, or `orientation:portrait` in a landscape one. Print shows
   it, paper follows (in Safari the landscape pages are turned to fill upright paper), and the next section break goes back.
