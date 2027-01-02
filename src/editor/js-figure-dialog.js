@@ -23,6 +23,7 @@
    Only the host's registered renderers run (js-figures.js); nothing in the text is ever run. Loaded when opened.
    No inline event handlers. */
 import { parseFigure, setOption, patchFigure, readParams, readValue, coerceParam, formatParam, renderFigure, SHARED_OPTIONS, DEFAULT_TIMEOUT } from './js-figures.js';
+import { savedWords, differencesText } from './saved-figures.js';
 
 // The Figure block's options as one list of pieces after the source ("a:1 | b:2"), with one set.
 function setExtra(extra, key, raw) {
@@ -181,7 +182,7 @@ export function switchKind(data, target) {
  * @param {{ start: number, end: number, match: string[] } | null} range  The figure to edit, or null to insert.
  * @param {{ kind?: 'image'|'live' }} [o]  Which kind a new figure starts as (live, when the page has a renderer).
  */
-export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
+export function openJsFigure(editor, range = null, { look: startLook = false, kind: startKind } = {}) {
   const { el, figure, forms } = editor;
   const renderers = editor.renderers();
   const store = editor.store === undefined ? globalThis.sessionStorage : editor.store;
@@ -245,7 +246,18 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   const shown = el('div', { class: 'di-jsfig-shown di-article' });
   const lookCaption = el('p', { class: 'di-jsfig-look-caption' });
   const status = el('p', { class: 'di-jsfig-status hint', 'aria-live': 'polite' });
-  const look = el('div', { class: 'di-jsfig-look' }, [el('h3', { class: 'di-jsfig-side-title', id: 'di-jsfig-look', text: 'How it looks' }), shown, lookCaption, status]);
+  // A figure whose drawing the app keeps (the host's figures.savedSVG): the saved one, or a new one with these settings.
+  // Both can be looked at, and what differs is listed, before Save changes anything.
+  const figureNow = tag => ({ name, label: data.label || null, tag, renderer: renderers.get(name) });
+  const startsNew = editingLive && !!editor.drawnNow?.({ name, label: data.label || null, tag: raw });
+  let drawingShown = startsNew ? 'new' : 'saved', kept = null;
+  const useSaved = el('input', { type: 'radio', name: 'di-jsfig-drawing', id: 'di-jsfig-use-saved', value: 'saved', checked: !startsNew });
+  const useNew = el('input', { type: 'radio', name: 'di-jsfig-drawing', id: 'di-jsfig-use-new', value: 'new', checked: startsNew });
+  const whichBox = el('fieldset', { class: 'di-jsfig-which', hidden: true }, [el('legend', { class: 'di-sr', text: 'Which drawing to show' }),
+    el('label', { for: useSaved.id }, [useSaved, document.createTextNode(' The saved figure')]), el('label', { for: useNew.id }, [useNew, document.createTextNode(' A new drawing')])]);
+  const differs = el('p', { class: 'di-jsfig-differs hint', id: 'di-jsfig-differs' });
+  for (const r of [useSaved, useNew]) r.addEventListener('change', () => { if (r.checked) { drawingShown = r.value; update(); } });
+  const look = el('div', { class: 'di-jsfig-look' }, [el('h3', { class: 'di-jsfig-side-title', id: 'di-jsfig-look', text: 'How it looks' }), whichBox, differs, shown, lookCaption, status]);
   // What it writes: the exact tag, read-only, wrapping; a disclosure, so a narrow dialog can fold it away.
   const out = el('output', { class: 'di-code di-jsfig-tag', 'aria-label': 'The figure tag this writes' });
   G.writes.box.append(out);
@@ -420,7 +432,13 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     lookCaption.textContent = readValue(String(data.caption || ''));
     if (kind === 'live') shown.setAttribute('aria-label', readValue(data.alt || '') || 'The figure, as it will look');
     else { shown.removeAttribute('aria-label'); showImage(); }
-    if (range && tag === openedTag) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
+    kept = kind === 'live' && editingLive && editor.saved ? editor.saved(figureNow(tag)) : null;
+    if (kept?.state === 'none') kept = null;
+    whichBox.hidden = !kept; differs.hidden = !kept;
+    differs.textContent = !kept ? '' : kept.state === 'broken' ? `${savedWords(kept)} A new drawing takes its place only if you choose it and save.`
+      : kept.differences.length ? `What differs: ${differencesText(kept.differences)}.` : 'Its settings are the same as the text’s.';
+    const redrawing = kept && (drawingShown === 'new' ? !startsNew || editor.keeps : startsNew);
+    if (range && tag === openedTag && !redrawing) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
     else { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); if (problem.textContent === 'Nothing changed yet.') problem.textContent = ''; }
     const box = params.querySelector('.di-jsfig-unknown');
     const p = r ? readParams(parseFigure(tag), r) : null;
@@ -466,14 +484,20 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   function drawLook(p) {
     controller?.abort();
     const r = renderers.get(name);
+    if (kept && drawingShown === 'saved') {
+      controller = null; shown.removeAttribute('aria-busy'); shown.textContent = '';
+      if (kept.svg) shown.innerHTML = kept.svg; else shown.append(el('p', { class: 'di-jsfig-note', text: savedWords(kept) }));
+      status.textContent = kept.svg ? 'Shown as it was saved.' : 'Not shown.';
+      return;
+    }
     if (!r) { shown.textContent = ''; shown.append(el('p', { class: 'di-jsfig-note', text: `Needs js:${name}, which isn't on this page.` })); status.textContent = ''; return; }
     if (Object.keys(fieldErrors).length) { status.textContent = 'Not drawn: fix the setting marked in Settings.'; return; }
     if (p.errors.length) { shown.textContent = ''; shown.append(el('ul', { class: 'di-jsfig-errors' }, p.errors.map(e => el('li', { text: e.message + '.' })))); status.textContent = 'Not drawn: the settings have problems.'; return; }
     const c = controller = new AbortController();
     shown.setAttribute('aria-busy', 'true'); status.textContent = 'Drawing…';
     const target = el('div');
-    renderFigure(r, p.values, { el: target, theme: editor.theme(), signal: c.signal, width: Math.round(shown.getBoundingClientRect().width) || 480, timeout: editor.timeout || DEFAULT_TIMEOUT })
-      .then(markup => { if (c !== controller) return; shown.innerHTML = markup; status.textContent = isSaved(r) ? 'Shown as it was saved.' : 'Drawn with these settings.'; },
+    renderFigure(r, p.values, { el: target, theme: editor.theme(), signal: c.signal, width: Math.round(shown.getBoundingClientRect().width) || 480, timeout: editor.timeout || DEFAULT_TIMEOUT, label: data.label || null, tag: tagNow() })
+      .then(markup => { if (c !== controller) return; shown.innerHTML = markup; status.textContent = isSaved(r) ? 'Shown as it was saved.' : kept ? (editor.keeps ? 'Drawn with these settings. Save puts it in place of the saved figure.' : 'Drawn with these settings. Save shows it until this page is closed.') : 'Drawn with these settings.'; },
         e => { if (e.name === 'AbortError' || c !== controller) return; shown.textContent = ''; shown.append(el('p', { class: 'di-jsfig-note', text: `It couldn't be drawn: ${e.message}.` })); status.textContent = 'Not drawn.'; })
       .finally(() => { if (c === controller) shown.removeAttribute('aria-busy'); });
   }
@@ -537,7 +561,12 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
     if (range) {
       if (now.slice(range.start, range.end) !== raw) { problem.textContent = 'The article changed while this was open. Cancel and try again.'; return; }
       close();
-      editor.replace(range.start, range.end, text, null);
+      if (text !== raw) editor.replace(range.start, range.end, text, null);
+      if (kept) {
+        const f = { name, label: data.label || null, tag: text };
+        if (drawingShown === 'new') { editor.redraw(f); return; }
+        if (startsNew) editor.useSaved(f);
+      }
     } else {
       const [a, b] = editor.getSelection(), lineStart = now.lastIndexOf('\n', a - 1) + 1;   // a figure is a line of its own
       text = (a > lineStart ? '\n\n' : (lineStart > 0 && now[lineStart - 2] !== '\n' ? '\n' : '')) + text + '\n\n';
@@ -553,7 +582,7 @@ export function openJsFigure(editor, range = null, { kind: startKind } = {}) {
   if (typeof remembered.writes !== 'boolean' && getComputedStyle(side).display === 'contents') setOpen('writes', false);
   // Focus goes to the first thing to fill in, not the Image or Live figure choice (whose focus ring would then show
   // before a key was pressed): the image, the renderer, a setting, or the alt text.
-  const focusFirst = kind === 'live'
+  const focusFirst = startLook && kept ? (startsNew ? useNew : useSaved) : kind === 'live'
     ? (!pickRow.hidden && choice?.select && picker) || (settings.open && params.querySelector('input, select')) || altInput() || labelBox.querySelector('input')
     : (range ? altInput() : null) || imageBox.querySelector('select') || altInput();
   (focusFirst || cancel).focus();

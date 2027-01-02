@@ -397,11 +397,12 @@ function abortError(why) {
  * takes too long. The renderer gets `signal` too, to stop its own work.
  * @param {object} renderer
  * @param {object} params  Typed values (readParams's `values`).
- * @param {{ el?: HTMLElement, theme?: object, signal?: AbortSignal, width?: number, timeout?: number, prefer?: 'render'|'toSVG' }} [ctx]
+ * @param {{ el?: HTMLElement, theme?: object, signal?: AbortSignal, width?: number, timeout?: number, prefer?: 'render'|'toSVG', label?: string|null, tag?: string|null }} [ctx]
+ *   `label` and `tag` say which figure it is; the renderer gets them too (toSVG as its second argument).
  * @returns {Promise<string>}
  */
 export function renderFigure(renderer, params, ctx = {}) {
-  const { el = null, theme = { mode: 'light' }, signal, width = 640, timeout = DEFAULT_TIMEOUT, prefer = 'render' } = ctx;
+  const { el = null, theme = { mode: 'light' }, signal, width = 640, timeout = DEFAULT_TIMEOUT, prefer = 'render', label = null, tag = null } = ctx;
   if (signal?.aborted) return Promise.reject(abortError());
   const useSVG = typeof renderer.toSVG === 'function' && (prefer === 'toSVG' || typeof renderer.render !== 'function');
   return new Promise((resolve, reject) => {
@@ -410,7 +411,7 @@ export function renderFigure(renderer, params, ctx = {}) {
     const onAbort = () => finish(reject, abortError());
     const timer = setTimeout(() => finish(reject, new Error(`it took longer than ${Math.round(timeout / 100) / 10} seconds`)), timeout);
     signal?.addEventListener('abort', onAbort, { once: true });
-    Promise.resolve().then(() => (useSVG ? renderer.toSVG({ ...params }) : renderer.render({ ...params }, { el, theme, signal, width })))
+    Promise.resolve().then(() => (useSVG ? renderer.toSVG({ ...params }, { label, tag }) : renderer.render({ ...params }, { el, theme, signal, width, label, tag })))
       .then(out => markupOf(out, el)).then(markup => finish(resolve, markup), e => finish(reject, e?.name === 'AbortError' ? e : new Error(String(e?.message || e || 'it failed'))));
   });
 }
@@ -465,13 +466,17 @@ export function readStamp(svg) {
   } catch { return null; }
 }
 
+const savedBroken = k => `the saved figure isn't available${k.why ? `: ${k.why}` : ''}`;
+
 /**
  * Static drawings of every js figure in a text, for servers, builds, exports, and print: each figure's SVG from its
  * renderer's toSVG (or else render, into a detached element, when a `document` is at hand), stamped with what made it
  * (stampSVG). Where a host keeps these files is up to the host; the label (or the figure's place) names each one.
  * @param {string} text  The article's Markdown.
  * @param {object|Map} renderers  name → renderer.
- * @param {{ document?: Document, timeout?: number, width?: number, signal?: AbortSignal }} [options]
+ * @param {{ document?: Document, timeout?: number, width?: number, signal?: AbortSignal, saved?: (f: object) => object }} [options]
+ *   `saved({ name, label, tag, renderer })` → what the app kept (askSaved, saved-figures.js): a saved drawing is given as
+ *   it is, with `saved: 'saved'` or `'older'`; a broken one is `failed`, and is never drawn live instead.
  * @returns {Promise<Array<{ start: number, end: number, label: string|null, name: string, tag: string,
  *   status: 'ok'|'missing'|'invalid'|'failed', svg: string|null, fingerprint: string|null, params: object,
  *   errors: object[], warnings: object[] }>>}
@@ -484,7 +489,9 @@ export async function renderStatic(text, renderers, options = {}) {
     const r = all.get(f.name);
     const base = { start: f.start, end: f.end, label: f.label, name: f.name, tag: f.tag, svg: null, fingerprint: r?.fingerprint ? String(r.fingerprint) : null, params: {}, errors: [], warnings: [] };
     if (!r) { out.push({ ...base, status: 'missing', errors: [{ key: null, code: 'missing-renderer', message: `js:${f.name} isn't registered here` }] }); continue; }
-    const p = readParams(f.fig, r);
+    const p = readParams(f.fig, r), kept = options.saved?.({ name: f.name, label: f.label, tag: f.tag, renderer: r });
+    if (kept?.state === 'broken') { out.push({ ...base, status: 'failed', params: p.values, warnings: p.warnings, errors: [{ key: null, code: 'saved-broken', message: savedBroken(kept) }] }); continue; }
+    if (kept?.svg) { const stamp = readStamp(kept.svg); out.push({ ...base, status: 'ok', saved: kept.state, svg: kept.svg, fingerprint: stamp?.fingerprint || null, params: stamp?.params || p.values, warnings: p.warnings }); continue; }
     if (p.errors.length) { out.push({ ...base, status: 'invalid', params: p.values, errors: p.errors, warnings: p.warnings }); continue; }
     try {
       let el = null;
@@ -492,7 +499,7 @@ export async function renderStatic(text, renderers, options = {}) {
         if (!doc) throw new Error(`js:${f.name} has no toSVG, and there is no document to draw it in`);
         el = doc.createElement('div');
       }
-      const markup = await renderFigure(r, p.values, { el, signal: options.signal, timeout: options.timeout, width: options.width, prefer: 'toSVG', theme: { mode: 'light', static: true } });
+      const markup = await renderFigure(r, p.values, { el, signal: options.signal, timeout: options.timeout, width: options.width, prefer: 'toSVG', label: f.label, tag: f.tag, theme: { mode: 'light', static: true } });
       const alt = f.fig.options.find(o => o.key === 'alt');
       const svg = stampSVG(markup, { name: f.name, label: f.label, fingerprint: base.fingerprint, tag: f.tag, params: p.values, alt: alt ? alt.value : '' });
       out.push({ ...base, status: 'ok', svg, params: p.values, warnings: p.warnings });
@@ -505,10 +512,11 @@ export async function renderStatic(text, renderers, options = {}) {
 }
 
 /**
- * A key for one drawing: the renderer, its fingerprint, the typed values, and the theme's mode. The same key, the same
+ * A key for one drawing: the renderer, its fingerprint, the typed values, the theme's mode, and the figure's label (a
+ * renderer is told it). Its tag isn't in the key: a new caption alone doesn't draw it again. The same key, the same
  * drawing (renderers are expected to be deterministic: a seed is a parameter like any other).
  */
-export function drawingKey(name, renderer, values, mode = 'light') {
+export function drawingKey(name, renderer, values, mode = 'light', label = null) {
   const sorted = Object.keys(values).sort().map(k => [k, Object.is(values[k], -0) ? '-0' : values[k]]);
-  return JSON.stringify([name, renderer?.fingerprint ? String(renderer.fingerprint) : '', mode, sorted]);
+  return JSON.stringify([name, renderer?.fingerprint ? String(renderer.fingerprint) : '', mode, sorted, ...(label ? [label] : [])]);
 }
