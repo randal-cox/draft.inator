@@ -39,8 +39,9 @@ test('contamination\'s figure line (its docs/editor.md, line 59) round-trips byt
   assert.equal(fig.src, 'js:contamination');
   assert.equal(serializeFigure(fig), CONTAMINATION);
   const { components } = loadBlock(root + 'src/blocks/figure.js');
-  assert.equal(roundtripMarkdown(components.figure, fixture), fixture);
-  assert.equal(roundtripMarkdown(components.figure, roundtripMarkdown(components.figure, fixture)), fixture, 'a second pass changes nothing');
+  const once = roundtripMarkdown(components.figure, fixture);
+  assert.equal(once, fixture, 'odd spacing between options included (fig:tight)');
+  assert.equal(roundtripMarkdown(components.figure, once), fixture, 'a second pass changes nothing');
 });
 
 test('every js figure in the fixture round-trips through the pure module, and a second pass changes nothing', () => {

@@ -71,7 +71,7 @@
       else { each({ ch: c }); i++; }
     }
   }
-  function split(s, sep) {
+  function splitRaw(s, sep) {   // the parts as written, with the spaces around them
     var out = [], cur = '', q = false;
     walk(s, true, function (t) {
       if (t.raw || t.esc) { cur += t.raw || t.esc; return; }
@@ -80,8 +80,9 @@
       cur += t.ch;
     });
     out.push(cur);
-    return out.map(function (x) { return x.trim(); });
+    return out;
   }
+  function split(s, sep) { return splitRaw(s, sep).map(function (x) { return x.trim(); }); }
   // Read a value into the form. Escapes are undone, except an escaped brace that would then make a whole marker with
   // another brace ("the set \{a, b\}"): it stays \{ in the form, so the brace stays literal and is written back so.
   // A backslash just before a brace shows as "\\", so the form's own reading (walk, 'form') says the same thing.
@@ -141,10 +142,10 @@
     return '"' + out + '"';
   }
 
-  // Read the tag's body into form values. `order` remembers the tag's own option order and how each was written, so
-  // writing it back changes nothing a writer didn't change.
+  // Read the tag's body into form values. `order` remembers the tag's own option order and how each was written, and
+  // `written` the body itself, so writing it back changes nothing a writer didn't change, spacing and quotes included.
   function parse(body) {
-    var bits = split(body, '|'), data = { src: unquote(bits[0] || ''), extra: [], order: [] };
+    var bits = split(body, '|'), data = { src: unquote(bits[0] || ''), extra: [], order: [], written: body };
     data.srcQuoted = /^\s*"/.test(bits[0] || '');
     bits.slice(1).forEach(function (b) {
       var m = /^([a-z-]+):([\s\S]*)$/.exec(b), key = m && m[1], raw = m && m[2];
@@ -170,7 +171,13 @@
     var tag = write(d, 'escape');
     if (readsAs(tag, d)) return tag;
     var bare = write(d, 'bare');
-    return readsAs(bare, d) ? bare : write(d, 'strict');
+    if (readsAs(bare, d)) return bare;
+    var strict = write(d, 'strict');
+    if (!d || !d.written || readsAs(strict, d)) return strict;
+    // What was typed can't hold the change (a quote never closed would swallow it): write the whole tag anew.
+    var anew = {};
+    Object.keys(d).forEach(function (k) { if (k !== 'written') anew[k] = d[k]; });
+    return build(anew);
   }
   function readsAs(tag, d) {
     var m = PATTERN.exec(tag), r = m && parse(m[1]);
@@ -178,7 +185,8 @@
   }
   function write(d, how) {
     d = d || {};
-    var was = (d.order || '').split(',').filter(Boolean);
+    var old = d.written ? parse(d.written) : null;   // the tag as it was read
+    var was = ((old || d).order || '').split(',').filter(Boolean);
     var quoted = function (k) { return was.indexOf(k + '"') >= 0; };
     var wrapWas = (was.filter(function (k) { return k.indexOf('wrap=') === 0; })[0] || '').replace(/"$/, '').slice(5);
     var parts = {};
@@ -198,6 +206,10 @@
     // A lone brace typed there is escaped, as in a value; options read from the tag have none, so they don't change.
     var extras = d.extra ? split(d.extra, '|').filter(Boolean).map(escapeLoose) : [];
     var slots = was.filter(function (k) { return k === 'extra'; }).length, next = 0, out = [], seen = {};
+    var src = d.src || '';
+    // A live figure's source (js:wave, a renderer the host registered) is a name, written bare like a label.
+    src = (old || d).srcQuoted || (!JS_SOURCE.test(src) && (needsQuotes(src) || /\s/.test(src))) ? quoteAlways(src, how) : src;
+    if (old) return '{figure ' + rewrite(d, old, was, parts, extras, slots, src) + '}';
     was.forEach(function (k) {
       k = k.replace(/"$/, '').replace(/=.*$/, '');
       if (k === 'extra') {
@@ -207,10 +219,37 @@
     });
     SHOWN.forEach(function (k) { if (k in parts && !seen[k]) out.push(parts[k]); });
     if (!slots && extras.length) out.push(extras.join(' | '));
-    var src = d.src || '';
-    // A live figure's source (js:wave, a renderer the host registered) is a name, written bare like a label.
-    src = d.srcQuoted || (!JS_SOURCE.test(src) && (needsQuotes(src) || /\s/.test(src))) ? quoteAlways(src, how) : src;
     return '{figure ' + [src].concat(out).join(' | ') + '}';
+  }
+
+  // The body a figure was read from, with only what changed rewritten (Randal, 2 Jan 2027: "Keep it as typed"). An
+  // option whose value is the same keeps its own characters: its quotes, its escapes, and the spaces around it. A
+  // changed one is written anew between the same spaces, a cleared one goes, and a new one is added at the end.
+  function rewrite(d, old, was, parts, extras, slots, src) {
+    var bits = splitRaw(d.written, '|'), tail = /\s*$/.exec(bits[bits.length - 1])[0], n = 0, next = 0, seen = {};
+    var put = function (bit, text) { return /^\s*/.exec(bit)[0] + text + /\s*$/.exec(bit)[0]; };
+    var out = [(d.src || '') === old.src ? bits[0] : put(bits[0], src)], cut = false;
+    bits.slice(1).forEach(function (bit) {
+      cut = false;
+      if (!bit.trim()) { out.push(bit); return; }
+      var k = was[n++].replace(/"$/, '').replace(/=.*$/, '');
+      if (k === 'extra') {
+        if (extras.length === slots) { var x = extras[next++]; out.push(x === escapeLoose(bit.trim()) ? bit : put(bit, x)); }
+        else if (next === 0 && extras.length) { out.push(put(bit, extras.join(' | '))); next = -1; }
+        else cut = true;
+        return;
+      }
+      seen[k] = true;
+      if ((d[k] || '') === (old[k] || '')) out.push(bit);
+      else if (k in parts) out.push(put(bit, parts[k]));
+      else cut = true;
+    });
+    var added = SHOWN.filter(function (k) { return k in parts && !seen[k]; }).map(function (k) { return parts[k]; });
+    if (!slots && extras.length) added.push(extras.join(' | '));
+    if (!cut && !added.length) return out.join('|');
+    // The end of the tag changed: what closed it before (usually nothing) closes it now.
+    var body = out.join('|').replace(/\s+$/, '');
+    return [body].concat(added).join(' | ') + tail;
   }
 
   function escapeLoose(s) {   // an option as the tag writes it: braces outside whole markers and math escaped
@@ -248,7 +287,8 @@
         pattern: ['^$|^fig:[a-z0-9][a-z0-9_-]*$', 'Start with fig: and use lowercase letters, digits, and hyphens'] },
       { name: 'extra', label: 'Other settings in this figure (kept as written)', widget: 'string', required: false, hide_empty: true },
       { name: 'order', label: 'Option order', widget: 'hidden', required: false },
-      { name: 'srcQuoted', label: 'Image path quoted', widget: 'hidden', required: false }
+      { name: 'srcQuoted', label: 'Image path quoted', widget: 'hidden', required: false },
+      { name: 'written', label: 'The figure as written', widget: 'hidden', required: false }
     ],
     pattern: PATTERN,
     fromBlock: function (match) { return parse(match[1]); },

@@ -264,7 +264,8 @@ one is hidden and the static one shown. That's the whole hook: a renderer that g
   rule resets every page it applies to, and on an element it is ignored (tested, Chromium 159). So `printHTML`'s
   `{page}` always counts from 1, and `{section-page}` and `{section-pages}` work only with one section. The editor
   prints the drawn pages when a document needs these (Pages layout, below).
-- **Running heads that follow each heading** (`string-set`): not in Chromium. A section's title, and a section's own
+- **Running heads that follow each heading** (`string-set`): not in Chromium, so `{heading}` is empty in `printHTML`; the
+  editor prints the drawn pages, which have it. A section's title, and a section's own
   header and footer blocks, work by named pages, which start each section on a new page in `printHTML`.
 - **A column break in Firefox** (`{break column}`): Firefox doesn't support `break-before: column`, so it ignores the
   break and the column fills as usual. Column breaks work in Chromium and Safari.
@@ -364,8 +365,7 @@ footers, and restarts and section counts work. Otherwise it prints as before (ab
 } }` always prints the CSS way. Safari prints the drawn pages as shown; printed the CSS way, it shows only its own
 header and footer (the page's title and address, the date, and "Page 1 of 3"), if the reader turns them on.
 
-Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; `{heading}`, the
-latest heading on the page (Word's STYLEREF), as its own token; the page limit using the real page count in Pages.
+Not done yet: rulers; notes at the foot of their page; a section that changes paper size or margins; the page limit using the real page count in Pages.
 
 ## The Edit menu
 

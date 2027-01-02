@@ -623,7 +623,8 @@ Every page has six places in its margins: upper left, center, and right, and low
 **File → Document settings… → Page** (or click a header or footer on a page, or **Page…** in
 the bar over the preview). The tab shows a small page, to scale: click one of the six places on it to write what it holds beside the page.
 Each place holds a little text and tokens, which the token buttons put in at the cursor: `{page}` (the page number),
-`{pages}` (how many), `{section}` (the section's title), `{section-page}` and `{section-pages}` (the page within its
+`{pages}` (how many), `{section}` (the section's title), `{heading}` (the heading you are under on that
+page, which needs no section breaks), `{section-page}` and `{section-pages}` (the page within its
 section, and how many the section has), `{title}`, `{date}`, and `{author}`. So "Page {page} of {pages}" reads "Page 3
 of 12"; the tab shows how it reads on page 2.
 

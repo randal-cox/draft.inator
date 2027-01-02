@@ -1574,7 +1574,7 @@ export function mountEditor(root, options = {}) {
     const applyLabel = String(o.documentDialog?.applyLabel || '').trim() || (fields ? 'Save' : 'Apply');
     // Only what the buttons can't show: a body-only host keeps them when the page is saved, or not at all.
     openDocumentSettings({ el, root, target: docTarget, refNames: o.math?.refNames, applyLabel, citeSample, wordCount: countSentence, focusSetting: focus,
-      pageSample: () => ({ ...pageContext(), pages: pagesDrawn?.pages.length || null, sections: pagesDrawn?.sections || htmlSections(pagesArticle(), docSettings().numbering.section_level), section: current }),
+      pageSample: () => ({ ...pageContext(), pages: pagesDrawn?.pages.length || null, second: pagesDrawn?.pages[1] && { section: pagesDrawn.pages[1].section, heading: pagesDrawn.pages[1].heading }, sections: pagesDrawn?.sections || htmlSections(pagesArticle(), docSettings().numbering.section_level), section: current }),
       editSlot: path => editSlotBlock(path, current),
       pageSetup: (settings, { ownMargins = false } = {}) => pageSetup({ page: PRINT.page, locale: navigator.language,
         settings: ownMargins ? { ...settings, page: { ...(settings?.page || {}), margin: {} } } : settings }),

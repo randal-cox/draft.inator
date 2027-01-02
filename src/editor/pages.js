@@ -6,8 +6,8 @@
 //   ...                                              ...
 //   lower left    lower center    lower right        page.footer.left    page.footer.center    page.footer.right
 //
-// Each slot is a short template: text with tokens ({page}, {pages}, {section}, {section-page}, {section-pages},
-// {title}, {date}, {author}). A token this doesn't know stays as written. Sections are the parts of the text between
+// Each slot is a short template: text with tokens ({page}, {pages}, {section}, {heading}, {section-page},
+// {section-pages}, {title}, {date}, {author}). A token this doesn't know stays as written. Sections are the parts of the text between
 // section breaks ({break section}, breaks.js); a section's title is its first heading at the numbering's section level
 // (## by default), or else its first heading.
 //
@@ -53,6 +53,7 @@ export const TOKENS = Object.freeze([
   { id: 'page', label: 'Page number', hint: 'This page’s number; empty before numbering starts.' },
   { id: 'pages', label: 'Page count', hint: 'The last page’s number, counting without restarts.' },
   { id: 'section', label: 'Section title', hint: 'The first heading of this page’s section.' },
+  { id: 'heading', label: 'Heading', hint: 'The first heading that starts on this page, or else the one before it. Sections’ headings (##) and above.' },
   { id: 'section-page', label: 'Page in section', hint: 'This page’s place in its section, from 1.' },
   { id: 'section-pages', label: 'Pages in section', hint: 'How many pages this page’s section has.' },
   { id: 'title', label: 'Title', hint: 'The document’s title.' },
@@ -169,6 +170,17 @@ export function inheritSlots(sections) {
 }
 
 /**
+ * What {heading} says on each page, as a dictionary's or Word's running heads do (STYLEREF): the first heading that
+ * starts on the page, or else the last one before it; '' before any.
+ * @param {string[][]} starts  For each page, in order, the headings that start on it, at the levels that count.
+ * @returns {string[]}
+ */
+export function runningHeadings(starts) {
+  let held = '';
+  return starts.map(list => { const first = list[0] ?? held; held = list.at(-1) ?? held; return first; });
+}
+
+/**
  * Which way each section's pages lie, in order: 'portrait', 'landscape', or null for the document's own way. A section
  * keeps to its own section break's orientation:; one that begins on the page before (start:continuous) keeps that page's.
  * @param {Array<{ continuous?: boolean, ownOrientation?: string }>} sections
@@ -182,11 +194,11 @@ export function sectionOrientations(sections) {
 /**
  * The token values for one page.
  * @param {{ page: number|null, pages: number|null, section: number, sectionPage: number, sectionPages: number }} n
- *   That page's numbers (pageNumbers).
+ *   That page's numbers (pageNumbers), with `heading` where the pages are drawn (runningHeadings).
  * @param {{ title?: string, date?: string, author?: string, sections?: Array<{ title: string }> }} [ctx]
  */
 export function pageValues(n, ctx = {}) {
-  return { page: n.page, pages: n.pages, section: ctx.sections?.[n.section]?.title || '', 'section-page': n.sectionPage,
+  return { page: n.page, pages: n.pages, section: ctx.sections?.[n.section]?.title || '', heading: n.heading || '', 'section-page': n.sectionPage,
     'section-pages': n.sectionPages, title: ctx.title || '', date: ctx.date || '', author: ctx.author || '' };
 }
 
@@ -427,7 +439,8 @@ export function htmlSections(html, level = 2) {
  * {date}, and {author} are fixed text; {section} is the first section's title, and with `named` each later section's
  * (and the slots a section sets itself) by a named page (`di-section-N`, which the article's sections must carry:
  * printHTML wraps them); {section-page} and
- * {section-pages} are the page counters when there is one section, and empty when there are more. A slot that comes
+ * {section-pages} are the page counters when there is one section, and empty when there are more; {heading} is empty (CSS in Chromium can't
+ * follow headings: the drawn pages can). A slot that comes
  * out empty is left out.
  * @param {object} settings  The document's settings.
  * @param {object} o

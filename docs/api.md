@@ -306,7 +306,8 @@ Headers, footers, and page numbers: six slots of short templates, filled the sam
 | Export | |
 |---|---|
 | `SLOTS` | The six slots in reading order: `{ path: 'header.left', row, col, label: 'Upper left', box: 'top-left' }` … `footer.right` |
-| `TOKENS` | The tokens a slot holds, in the dialog's order: `page`, `pages`, `section`, `section-page`, `section-pages`, `title`, `date`, `author`, each `{ id, label, hint }` |
+| `TOKENS` | The tokens a slot holds, in the dialog's order: `page`, `pages`, `section`, `heading`, `section-page`, `section-pages`, `title`, `date`, `author`, each `{ id, label, hint }` |
+| `runningHeadings(starts)` | What `{heading}` says on each page, from the headings that start on each: the first, or else the last one before |
 | `templateParts(template)` | `[{ text } \| { token }]`; a token this doesn't know is text |
 | `tokensIn(template)` | The tokens a template uses (a `Set`) |
 | `fillTemplate(template, values)` | The template with each token's value (missing: empty); other text as written |

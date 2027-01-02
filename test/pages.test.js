@@ -19,7 +19,7 @@ const draw = text => renderArticle(text, { render });
 test('six slots and eight tokens', () => {
   assert.deepEqual(SLOTS.map(s => s.path), ['header.left', 'header.center', 'header.right', 'footer.left', 'footer.center', 'footer.right']);
   assert.deepEqual(SLOTS.map(s => s.box), ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right']);
-  assert.deepEqual(TOKENS.map(t => t.id), ['page', 'pages', 'section', 'section-page', 'section-pages', 'title', 'date', 'author']);
+  assert.deepEqual(TOKENS.map(t => t.id), ['page', 'pages', 'section', 'heading', 'section-page', 'section-pages', 'title', 'date', 'author']);
 });
 
 test('templates: tokens filled in, unknown tokens and other braces kept as written', () => {
@@ -70,7 +70,7 @@ test('slots on a page: the first page without its header (built-in), or without 
   const same = resolveDocument({ article: { page: { first_page: 'same' } } });
   assert.equal(slotTexts(0, n[0], ctx, same).header.right, 'Bridges');
   assert.deepEqual(slotTexts(1, n[1], ctx, s, { blank: true }).footer, { left: '', center: '', right: '' }, 'a page left blank carries nothing');
-  assert.deepEqual(pageValues(n[1], ctx), { page: 2, pages: 2, section: 'Intro', 'section-page': 2, 'section-pages': 2, title: 'Bridges', date: '', author: '' });
+  assert.deepEqual(pageValues(n[1], ctx), { page: 2, pages: 2, section: 'Intro', heading: '', 'section-page': 2, 'section-pages': 2, title: 'Bridges', date: '', author: '' });
 });
 
 const DOC = `# Bridges
@@ -227,6 +227,18 @@ test('landscape on upright paper (WebKit ignores @page size): turned by the pape
   assert.equal(say({ size: 'auto' }), ''); assert.equal(say({ size: 'letter', orientation: 'landscape' }), ''); assert.equal(say({ size: 'a4' }, 'de-DE'), '');
   assert.equal(say({ size: 'a4' }), 'A4'); assert.equal(say({ size: 'letter' }, 'de-DE'), 'Letter'); assert.equal(say({ size: 'a5', orientation: 'landscape' }), 'A5');
   assert.equal(say({ size: 'custom', width: '13in', height: '11in' }), '11 × 13 in'); assert.equal(say({ size: 'custom', width: '8.5in', height: '11in' }), '');
+});
+
+test('{heading}: the first heading that starts on a page, or else the last one before it', async () => {
+  const { runningHeadings } = await import('../src/editor/pages.js');
+  assert.deepEqual(runningHeadings([[], ['A'], [], ['B', 'C'], [], ['D']]), ['', 'A', 'A', 'B', 'C', 'D']);
+  assert.deepEqual(runningHeadings([]), []);
+  const settings = { page: { header: { left: '{heading} · {page}' } } }, n = pageNumbers([0, 0], settings);
+  assert.equal(slotTexts(1, { ...n[1], heading: 'The ferry' }, {}, settings).header.left, 'The ferry · 2');
+  assert.equal(slotTexts(1, n[1], {}, settings).header.left, '· 2', 'no heading yet: empty');
+  assert.ok(customPages(settings), 'so Print uses the drawn pages');
+  // CSS alone can't follow headings: nothing wrong is printed there.
+  assert.doesNotMatch(pageBoxCSS(settings, { setup: pageSetup({ settings }) }), /heading/);
 });
 
 test('a section that lies its own way: which sections, the named page in print CSS, and the drawn sheets', async () => {
