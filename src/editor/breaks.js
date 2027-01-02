@@ -6,6 +6,8 @@
 //   {break section | start:continuous | columns:2}   a new section on the same page, in two columns
 //   {break section | columns:2 | gap:1cm | divider:yes}   the columns 1 cm apart, with a line between them
 //   {break section | orientation:landscape}       its pages lie on their side (or portrait); not for start:continuous
+//   {break section | columns:2 | divider:yes | divider_width:2pt | divider_style:dashed | divider_color:rose}   its look
+//   {break section | columns:2 | balance:no}      on paper, each column fills the page before the next one starts
 //   {break wrap}                                  stop wrapping: what follows starts below a floated figure or box
 //
 // On screen each is a labeled marker (a dashed rule saying "Page break"); in print the marker is hidden and only the
@@ -15,7 +17,8 @@
 
 import { fenceMarks, containerMarks } from './code.js';
 import { explainBreak } from './explain.js';
-import { validGap, readGap } from './column-style.js';
+import { validGap, readGap, validLineWidth, validLineColor, readLineColor, LINE_STYLES } from './column-style.js';
+import { COLORS } from './box.js';
 import { makeDisclosure } from './disclosure.js';
 
 /** The line: up to three spaces, `{break kind}` or `{break kind | options}`, then only spaces. */
@@ -67,8 +70,15 @@ const valid = {
   first_page: v => FIRST_PAGE_CHOICES.some(f => f.id === v),
   orientation: v => ORIENTATIONS.some(o => o.id === v),
   gap: validGap,
-  divider: v => v === 'yes' || v === 'no'
+  divider: v => v === 'yes' || v === 'no',
+  divider_width: validLineWidth,
+  divider_style: v => LINE_STYLES.includes(v),
+  divider_color: validLineColor,
+  balance: v => v === 'yes' || v === 'no'
 };
+// The options that say how columns look, and the break's own names for them. The line's look needs the line.
+const LOOK = { gap: 'gap', divider: 'divider', divider_width: 'lineWidth', divider_style: 'lineStyle', divider_color: 'lineColor', balance: 'balance' };
+const LINE_LOOK = ['divider_width', 'divider_style', 'divider_color'];
 
 /**
  * Read a break's options: `start:`, `columns:`, and the rest of a section's when their values are ones this knows;
@@ -85,7 +95,8 @@ export function parseBreak(kind, text = '') {
   }).filter(o => o.raw);
   const get = k => options.find(o => o.known && o.key === k)?.value;
   return { kind, options, start: get('start') || 'new-page', columns: get('columns') ? +get('columns') : null, firstPage: get('first_page') || null,
-    orientation: get('orientation') || null, gap: get('gap') ?? null, divider: get('divider') === 'yes' };
+    orientation: get('orientation') || null, gap: get('gap') ?? null, divider: get('divider') === 'yes',
+    lineWidth: get('divider_width') ?? null, lineStyle: get('divider_style') ?? null, lineColor: get('divider_color') ?? null, balance: get('balance') !== 'no' };
 }
 
 /**
@@ -94,10 +105,13 @@ export function parseBreak(kind, text = '') {
  * @param {string} text
  * @param {(at: number) => boolean} [inCode]  Another test for code (the editor's), checked as well.
  * @returns {Array<{ kind: 'break', type: string, start: number, end: number, raw: string, options: Array,
- *   begins: string, columns: number|null, firstPage: string|null, orientation: string|null, gap: string|null, divider: boolean }>}  `type` is the break's kind (page, column,
+ *   begins: string, columns: number|null, firstPage: string|null, orientation: string|null, gap: string|null, divider: boolean,
+ *   lineWidth: string|null, lineStyle: string|null, lineColor: string|null, balance: boolean }>}  `type` is the break's kind (page, column,
  *   section, or one not known); `begins`, `columns`, and `firstPage` are a section's start:, columns:, and first_page:
  *   (new-page, null, and null when not given); `gap` and `divider` its gap: and divider: (null and false);
- *   `orientation` its orientation: (null), which does nothing in a section that begins `continuous`.
+ *   `lineWidth`, `lineStyle`, and `lineColor` the line's divider_width:, divider_style:, and divider_color: (null), and
+ *   `balance` is false for balance:no; `orientation` its orientation: (null), which does nothing in a section that
+ *   begins `continuous`.
  */
 export function findBreaks(text, inCode = () => false) {
   const found = [];
@@ -109,7 +123,8 @@ export function findBreaks(text, inCode = () => false) {
       // {break line} is spaces.js's: a line break, not a page, column, or section break.
       if (m && !inCode(at) && m[1] !== 'line') {
         const b = parseBreak(m[1], m[2] || '');
-        found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns, firstPage: b.firstPage, orientation: b.orientation, gap: b.gap, divider: b.divider });
+        found.push({ kind: 'break', type: b.kind, start: at, end: at + line.length, raw: line, options: b.options, begins: b.start, columns: b.columns, firstPage: b.firstPage, orientation: b.orientation, gap: b.gap, divider: b.divider,
+          lineWidth: b.lineWidth, lineStyle: b.lineStyle, lineColor: b.lineColor, balance: b.balance });
       }
     }
     at += line.length + 1;
@@ -119,6 +134,9 @@ export function findBreaks(text, inCode = () => false) {
 
 /** Is this a kind this knows? */
 export const knownKind = type => KINDS.some(k => k.id === type);
+
+/** A line's own look in words, "2pt dashed rose", or ''. */
+export const lineWords = b => [b.lineWidth, b.lineStyle !== 'solid' && b.lineStyle, b.lineColor].filter(Boolean).join(' ');
 
 /**
  * What a break is called, in the order a reader wants it: "Page break", "Section break · new page · 2 columns".
@@ -131,7 +149,8 @@ export function breakLabel(b, joiner = ' · ') {
   if (!kind) return `Break: ${b.type}`;
   if (b.type !== 'section') return kind.label;
   const start = STARTS.find(s => s.id === (b.begins || 'new-page'));
-  return [kind.label, start.words, b.columns && `${b.columns} column${b.columns === 1 ? '' : 's'}`, b.columns > 1 && b.gap && `${b.gap} gap`, b.columns > 1 && b.divider && 'line between',
+  return [kind.label, start.words, b.columns && `${b.columns} column${b.columns === 1 ? '' : 's'}`, b.columns > 1 && b.gap && `${b.gap} gap`, b.columns > 1 && b.divider && [lineWords(b), 'line between'].filter(Boolean).join(' '),
+    b.columns > 1 && b.balance === false && 'each column filled in turn',
     turns(b) && b.orientation,
     FIRST_PAGE_CHOICES.find(f => f.id === b.firstPage)?.words].filter(Boolean).join(joiner);
 }
@@ -157,8 +176,11 @@ export function breakHTML(b) {
 }
 
 /** The wrapper a section with columns puts around what follows it, up to the next section break or the end. */
-export const columnsOpen = (n, { gap = null, divider = false } = {}) =>
-  `<div class="di-columns di-columns-${n}${divider ? ' di-columns-divider' : ''}"${validGap(gap) ? ` data-di-column-gap="${gap}"` : ''}>`;
+export function columnsOpen(n, { gap = null, divider = false, lineWidth = null, lineStyle = null, lineColor = null, balance = true } = {}) {
+  const at = [['data-di-column-gap', validGap(gap) && gap], ['data-di-divider-width', divider && validLineWidth(lineWidth) && lineWidth],
+    ['data-di-divider-style', divider && LINE_STYLES.includes(lineStyle) && lineStyle], ['data-di-divider-color', divider && validLineColor(lineColor) && lineColor]];
+  return `<div class="di-columns di-columns-${n}${divider ? ' di-columns-divider' : ''}${balance === false ? ' di-columns-fill' : ''}"${at.map(([k, v]) => (v ? ` ${k}="${esc(v)}"` : '')).join('')}>`;
+}
 export const COLUMNS_CLOSE = '</div>';
 
 /**
@@ -200,36 +222,38 @@ export function breakChip(b) {
  * The line a break is written as. With `was` (the break as it was found), its options stay where they were and as
  * they were written: ones this doesn't know always, `start:`, `columns:`, and `first_page:` while their values don't
  * change. A value changed to the default (start:new-page, columns:1, first_page: none, the section before's) is taken
- * out; a new one goes at the end. Section options go when the kind is no longer a section, and `gap:` and `divider:`
- * when its columns do. `orientation:` goes when the section becomes continuous. `gap`, `divider`, and `orientation`
- * left undefined stay as they were.
+ * out; a new one goes at the end. Section options go when the kind is no longer a section, `gap:`, `divider:`, and
+ * `balance:` when its columns do, the line's look when its line does, and `orientation:` when the section becomes
+ * continuous. Any of these left undefined stay as they were.
  * @param {{ type: string, begins?: string, columns?: number|null, firstPage?: string|null, gap?: string|null, divider?: boolean, orientation?: string|null }} b
  * @param {{ options: Array }} [was]
  */
 export function writeBreak(b, was = null) {
   const section = b.type === 'section';
   const had = k => was?.options?.find(o => o.known && o.key === k)?.value;
-  const gap = b.gap === undefined ? had('gap') ?? null : b.gap, divider = b.divider === undefined ? had('divider') === 'yes' : b.divider === true;
-  const orientation = b.orientation === undefined ? had('orientation') ?? null : b.orientation || null, own = now => now !== 'continuous';
   const many = section && b.columns > 1, hadMany = +had('columns') > 1;
-  const now = { start: b.begins || 'new-page', columns: String(b.columns || 1), first_page: b.firstPage || null, orientation, gap, divider: divider ? 'yes' : 'no' };
-  const want = { start: section && now.start !== 'new-page' ? now.start : null, columns: section && b.columns > 1 ? String(b.columns) : null,
+  const orientation = b.orientation === undefined ? had('orientation') ?? null : b.orientation || null, own = start => start !== 'continuous';
+  const now = { start: b.begins || 'new-page', columns: String(b.columns || 1), first_page: b.firstPage || null, orientation };
+  const want = { start: section && now.start !== 'new-page' ? now.start : null, columns: many ? String(b.columns) : null,
     first_page: section && valid.first_page(b.firstPage) ? b.firstPage : null,
-    orientation: section && own(now.start) && orientation && valid.orientation(orientation) ? orientation : null,
-    gap: many && validGap(gap) ? gap : null, divider: many && divider ? 'yes' : null };
+    orientation: section && own(now.start) && orientation && valid.orientation(orientation) ? orientation : null };
+  const yes = { divider: 'no', balance: 'yes' };   // the two that are yes or no, and what each is when not given
+  for (const [k, name] of Object.entries(LOOK)) now[k] = b[name] === undefined ? had(k) ?? yes[k] ?? null : k in yes ? (b[name] ? 'yes' : 'no') : b[name];
+  const read = k => many && (!LINE_LOOK.includes(k) || now.divider === 'yes'), wasRead = k => hadMany && (!LINE_LOOK.includes(k) || had('divider') === 'yes');
+  for (const k of Object.keys(LOOK)) want[k] = read(k) && now[k] !== yes[k] && now[k] != null && valid[k](now[k]) ? now[k] : null;
   const out = [], done = {};
   for (const o of was?.options || []) {
     if (o.known) {
       if (!section || done[o.key]) continue;
       done[o.key] = true;
-      if ((o.key === 'gap' || o.key === 'divider') && !many) { if (!hadMany) out.push(o.raw); continue; }   // never read there, so not this change's to drop
+      if (o.key in LOOK && !read(o.key)) { if (!wasRead(o.key)) out.push(o.raw); continue; }   // never read there, so not this change's to drop
       if (o.key === 'orientation' && !own(now.start)) { if (!own(had('start'))) out.push(o.raw); continue; }   // the same
       if (now[o.key] === o.value) out.push(o.raw);
       else if (want[o.key]) out.push(`${o.key}:${want[o.key]}`);
     } else if (section && o.key in want && want[o.key] && !done[o.key]) { done[o.key] = true; out.push(`${o.key}:${want[o.key]}`); }
     else out.push(o.raw);
   }
-  for (const k of ['start', 'columns', 'gap', 'divider', 'orientation', 'first_page']) if (want[k] && !done[k]) out.push(`${k}:${want[k]}`);
+  for (const k of ['start', 'columns', ...Object.keys(LOOK), 'orientation', 'first_page']) if (want[k] && !done[k]) out.push(`${k}:${want[k]}`);
   return `{break ${b.type}${out.length ? ' | ' + out.join(' | ') : ''}}`;
 }
 
@@ -283,7 +307,8 @@ let ids = 0;
  */
 export function openBreak(editor, found) {
   const { el } = editor, n = ++ids;
-  const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns, firstPage: found.firstPage || null, orientation: found.orientation || null, gap: found.gap ?? null, divider: found.divider === true };
+  const state = { type: found.type, begins: found.begins || 'new-page', columns: found.columns, firstPage: found.firstPage || null, orientation: found.orientation || null, gap: found.gap ?? null, divider: found.divider === true,
+    lineWidth: found.lineWidth ?? null, lineStyle: found.lineStyle ?? null, lineColor: found.lineColor ?? null, balance: found.balance !== false };
   const opened = writeBreak(found, found);
   const opener = document.activeElement;
   // Short on purpose (Randal, 1 Jan 2027: "I am sensitive here to the length of this dialog"): choices as menus, two to
@@ -308,17 +333,20 @@ export function openBreak(editor, found) {
   let badGap = false;
   const gapInput = el('input', { type: 'text', id: gapId, autocomplete: 'off', spellcheck: 'false', maxlength: '12', placeholder: 'Such as 1cm', 'aria-describedby': gapId + '-hint' });
   const gapHint = el('p', { class: 'hint', id: gapId + '-hint', 'aria-live': 'polite', text: usual });
+  // What is wrong is said under the box it is about, and the box turns red.
+  const gapError = el('p', { class: 'di-error', id: gapId + '-error', role: 'alert' });
   gapInput.value = state.gap ?? '';
   gapInput.addEventListener('input', () => {
     const r = readGap(gapInput.value, locale);
     badGap = !r.ok;
-    if (badGap) gapInput.setAttribute('aria-invalid', 'true'); else { gapInput.removeAttribute('aria-invalid'); state.gap = r.gap; }
+    if (r.ok) state.gap = r.gap;
     gapHint.textContent = r.ok && r.guessed ? `Read as ${r.gap}.` : usual;
+    gapHint.hidden = badGap;
     draw();
   });
   // Left, the box shows what is written.
   gapInput.addEventListener('change', () => { if (!badGap) { gapInput.value = state.gap ?? ''; gapHint.textContent = usual; } });
-  const gapField = el('div', { class: 'di-break-field' }, [el('label', { for: gapId, text: 'Gap between columns' }), gapInput, gapHint]);
+  const gapField = el('div', { class: 'di-break-field' }, [el('label', { for: gapId, text: 'Gap between columns' }), gapInput, gapHint, gapError]);
   const divBox = el('input', { type: 'checkbox', id: divId });
   divBox.checked = state.divider;
   divBox.addEventListener('change', () => { state.divider = divBox.checked; draw(); });
@@ -327,6 +355,39 @@ export function openBreak(editor, found) {
     'In Print and on paper, up to the next section break.');
   const turnHint = turn.node.querySelector('.hint'), turnUsual = turnHint.textContent;
   const turnBox = makeDisclosure(el, { key: 'break-orientation', label: 'Orientation', kids: [turn.node] });
+  // The line's look, in one row, once there is a line. A thickness the menu doesn't list stays one of its choices.
+  const widths = [['', 'Thin'], ['1pt', '1 pt'], ['1.5pt', '1½ pt'], ['2pt', '2 pt'], ['3pt', '3 pt'], ['4.5pt', '4½ pt'], ['6pt', '6 pt']];
+  if (state.lineWidth && !widths.some(w => w[0] === state.lineWidth)) widths.push([state.lineWidth, state.lineWidth]);
+  const choices = list => list.map(([id, label]) => ({ id, label })), cap = x => x[0].toUpperCase() + x.slice(1);
+  const lineWidth = select('line-width', 'Thickness', choices(widths), state.lineWidth || '', v => { state.lineWidth = v || null; });
+  const lineStyle = select('line-style', 'Style', choices(LINE_STYLES.map(s => [s === 'solid' ? '' : s, cap(s)])), state.lineStyle === 'solid' ? '' : state.lineStyle || '', v => { state.lineStyle = v || null; });
+  const named = c => !c || COLORS.some(x => x.id === c), OTHER = 'css';
+  const colorInput = el('input', { type: 'text', 'aria-label': 'Line color, as CSS', 'aria-describedby': `di-break-${n}-color-hint di-break-${n}-color-error`, placeholder: 'Such as #7a2e1f', maxlength: '64', autocomplete: 'off', spellcheck: 'false' });
+  colorInput.value = named(state.lineColor) ? '' : state.lineColor;
+  const colorUsual = 'A name such as teal, a hex color such as #73a or #7a2e1f, or any other CSS color, such as oklch(60% .15 30).';
+  const colorHint = el('p', { class: 'hint', id: `di-break-${n}-color-hint`, 'aria-live': 'polite', text: colorUsual });
+  const colorError = el('p', { class: 'di-error', id: `di-break-${n}-color-error`, role: 'alert' });
+  // `noColor`: "A CSS color…" chosen and nothing typed yet, which is marked only once Save is pressed.
+  let badColor = false, noColor = false;
+  const readColor = () => {
+    const r = readLineColor(colorInput.value);
+    noColor = !r.color; badColor = !r.ok;
+    colorHint.textContent = r.ok && r.guessed ? `Read as ${r.color}.` : colorUsual;
+    if (r.ok && r.color) state.lineColor = r.color;
+  };
+  const lineColor = select('line-color', 'Color', choices([['', 'Gray'], ...COLORS.map(c => [c.id, c.label]), [OTHER, 'A CSS color…']]), named(state.lineColor) ? state.lineColor || '' : OTHER, v => {
+    if (v === OTHER) readColor(); else { badColor = noColor = false; state.lineColor = v || null; }
+  });
+  colorInput.addEventListener('input', () => { readColor(); draw(); });
+  colorInput.addEventListener('change', () => { if (!badColor && !noColor) { colorInput.value = state.lineColor; colorHint.textContent = colorUsual; } });
+  lineColor.node.append(colorInput);
+  const lineRow = el('div', { class: 'di-break-row di-break-line' }, [lineWidth.node, lineStyle.node, lineColor.node]);
+  const colorNotes = el('div', { class: 'di-break-notes' }, [colorHint, colorError]);
+  const balId = `di-break-${n}-balance`, balBox = el('input', { type: 'checkbox', id: balId, 'aria-describedby': balId + '-hint' });
+  balBox.checked = state.balance;
+  balBox.addEventListener('change', () => { state.balance = balBox.checked; draw(); });
+  const balField = el('div', { class: 'di-break-divider' }, [balBox, el('label', { for: balId, text: 'Balance the columns' })]);
+  const balHint = el('p', { class: 'hint', id: balId + '-hint', text: 'In Print, each column fills the page before the next one starts.' });
   const first = select('first', 'Headers and footers on it', [{ id: '', label: 'As the section before' }, ...FIRST_PAGE_CHOICES], state.firstPage || '', v => { state.firstPage = v || null; },
     'For this section’s first page only. To give the section a header or footer of its own, use Insert, Header or footer, in the section.');
   const firstBox = makeDisclosure(el, { key: 'break-first-page', label: 'First page', kids: [first.node] });
@@ -340,14 +401,18 @@ export function openBreak(editor, found) {
   const save = el('button', { type: 'submit', class: 'di-primary', text: 'Save' });
   const titleId = `di-break-${n}-title`;
   const form = el('form', { method: 'dialog' }, [el('h2', { id: titleId, text: 'Break' }),
-    el('div', { class: 'di-break-row' }, [kind.node, begins.node]), kindHint, el('div', { class: 'di-break-row' }, [columns.node, gapField]), divField, turnBox, firstBox, kept, outBox, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
+    el('div', { class: 'di-break-row' }, [kind.node, begins.node]), kindHint, el('div', { class: 'di-break-row' }, [columns.node, gapField]), divField, lineRow, colorNotes, balField, balHint, turnBox, firstBox, kept, outBox, problem, el('div', { class: 'di-actions' }, [remove, el('span', { class: 'di-spacer' }), cancel, save])]);
   const dialog = el('dialog', { class: 'di-dialog di-ask di-break-dialog', 'aria-labelledby': titleId }, [form]);
   editor.root.append(dialog);
 
+  function mark(input, error, text) {
+    if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    if (error.textContent !== (text || '')) error.textContent = text || '';
+    error.hidden = !text;
+  }
   function draw() {
     const section = state.type === 'section', many = section && state.columns > 1;
     for (const x of [begins.node, columns.node, firstBox]) x.hidden = !section;
-    gapField.hidden = divField.hidden = !many;
     // A section that starts on the same page shares it with the section before, so it can't turn: the choice stays in
     // sight, and says what to change (Randal, 2 Jan 2027, who looked for it there).
     const shares = state.begins === 'continuous';
@@ -355,14 +420,22 @@ export function openBreak(editor, found) {
     const why = shares ? 'This section starts on the same page as the one before, so it can’t turn. To turn it, choose “On a new page” under “The section starts”.' : turnUsual;
     if (turnHint.textContent !== why) turnHint.textContent = why;
     turnBox.setSummary(shares ? 'Needs a new page' : turn.select.selectedOptions[0]?.textContent || '');
+    gapField.hidden = divField.hidden = balField.hidden = !many;
+    lineRow.hidden = !many || !state.divider;
+    balHint.hidden = !many || state.balance;
+    colorInput.hidden = lineColor.select.value !== OTHER;
     kindHint.textContent = kinds.find(k => k.id === state.type)?.hint || '';
     firstBox.setSummary(first.select.selectedOptions[0]?.textContent || '');
     out.textContent = writeBreak(state, found);
     outBox.setSummary(out.textContent);
-    const wrong = badGap && many;
-    problem.textContent = wrong ? 'The gap needs a length up to 10cm (4in), such as 1cm, 8mm, or 0.5in.' : '';
-    // Save stays unavailable until the break would be written differently.
-    if (wrong) { save.setAttribute('aria-disabled', 'true'); save.title = 'The gap isn’t a length'; }
+    const css = !lineRow.hidden && !colorInput.hidden, wrong = badGap && many, wrongColor = css && badColor;
+    colorNotes.hidden = !css; colorHint.hidden = wrongColor;
+    mark(gapInput, gapError, wrong && 'This needs a length up to 10cm (4in), such as 1cm, 8mm, or 0.5in.');
+    mark(colorInput, colorError, wrongColor && 'This isn’t a CSS color. Try a name such as teal, or a hex color such as #73a or #7a2e1f.');
+    problem.textContent = '';
+    // Save stays unavailable until the break would be written differently. A mistake doesn't gray it: its box is red, and
+    // Save goes to it.
+    if (wrong || wrongColor || (css && noColor)) { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
     else if (out.textContent === opened) { save.setAttribute('aria-disabled', 'true'); save.title = 'Nothing changed yet'; }
     else { save.removeAttribute('aria-disabled'); save.removeAttribute('title'); }
   }
@@ -380,7 +453,11 @@ export function openBreak(editor, found) {
   });
   form.addEventListener('submit', e => {
     e.preventDefault();
-    if (problem.textContent && badGap && !gapField.hidden) { gapInput.focus(); return; }
+    if (badGap && !gapField.hidden) { gapInput.focus(); return; }
+    if ((badColor || noColor) && !lineRow.hidden) {
+      if (noColor) { colorHint.hidden = true; mark(colorInput, colorError, 'Type a color here, such as teal or #73a, or choose one under Color.'); }
+      colorInput.focus(); return;
+    }
     if (save.getAttribute('aria-disabled') === 'true') { problem.textContent = 'Nothing changed yet.'; return; }
     if (!still()) { problem.textContent = 'The article changed while this was open. Cancel and try again.'; return; }
     const line = writeBreak(state, found);

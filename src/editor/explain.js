@@ -52,7 +52,7 @@ export function explainCitation(items = [], { shown = '' } = {}) {
 const STARTS = { 'new-page': 'on a new page', continuous: 'on the same page', odd: 'on the next odd page', even: 'on the next even page' };
 const FIRST = { same: 'with the same header and footer on its first page', no_header: 'with no header on its first page', blank: 'with no header or footer on its first page' };
 /**
- * A break (breaks.js, findBreaks): `{ type, begins, columns, gap, divider, orientation, firstPage }`.
+ * A break (breaks.js, findBreaks): `{ type, begins, columns, gap, divider, lineWidth, lineStyle, lineColor, balance, orientation, firstPage }`.
  * "Starts a new section on the same page, in two columns."
  */
 export function explainBreak(b = {}) {
@@ -61,7 +61,7 @@ export function explainBreak(b = {}) {
     case 'column': return 'Starts the next column here, in a section with columns.';
     case 'wrap': return 'Stops text wrapping beside the floated figure or box above.';
     case 'section': {
-      const cols = b.columns > 1 ? `in ${countWord(b.columns)} columns${b.gap ? ` ${b.gap} apart` : ''}${b.divider ? ' with a line between them' : ''}` : '';
+      const cols = b.columns > 1 ? `in ${countWord(b.columns)} columns${b.gap ? ` ${b.gap} apart` : ''}${b.divider ? ` with a ${[b.lineWidth, b.lineStyle !== 'solid' && b.lineStyle, b.lineColor].filter(Boolean).map(x => x + ' ').join('')}line between them` : ''}${b.balance === false ? ', each filled before the next' : ''}` : '';
       return sentence(['Starts a new section ' + (STARTS[b.begins || 'new-page'] || `starting ${quoted(b.begins)}`), cols,
         b.orientation && b.begins !== 'continuous' ? `on ${b.orientation} pages` : '', FIRST[b.firstPage]].filter(Boolean).join(', '));
     }

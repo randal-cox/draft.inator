@@ -39,10 +39,7 @@ export default {
         goes through it.</p>
       <p>The formatting comes from <a href="https://randal-cox.github.io/cite.inator/">cite.inator</a>. If your readers use its
         source panels, please cite it too.</p>` },
-  about: [
-    { href: 'CHANGELOG.html', label: 'What’s new' }, { href: 'docs/roadmap.html', label: 'Roadmap' },
-    { href: 'site/built-with.html', label: 'Built with' }, { href: 'site/license.html', label: 'License' }, { href: REPO, label: 'GitHub' }
-  ],
+  footer: { whatsNew: 'CHANGELOG.html', milestones: 'docs/roadmap.html', github: REPO, reportProblem: REPO + '/issues' },
   license: { page: 'site/license.html', text: 'LICENSE', summary: 'rights.html', say: 'You can use draft.inator in a commercial product, for free, and keep your own code private. What you owe in return is mostly to keep the notices.' },
   // Everything of other people's that is in the repository or that a demo loads. The versions are in each one's README.
   uses: { page: 'site/built-with.html', notices: 'site/notices.txt', say: 'Draft.inator stands on other people’s work. Here is each project, what it does here, and its license.', projects: [
@@ -55,7 +52,7 @@ export default {
     { name: 'cite.inator', logo: 'site/kit/cite-mark.svg', href: 'https://randal-cox.github.io/cite.inator/', by: 'Randal Cox and others', version: 'Version 0.6.3', license: 'MIT', text: 'vendor/citation-inator/LICENSE',
       more: [['The projects cite.inator is built with, and their licenses', 'vendor/citation-inator/THIRD_PARTY_LICENSES.txt']],
       what: 'Citations: finding typed ones, formatting them in each style, and the panel a reader opens.' },
-    { name: 'marked', logo: 'site/logos/marked.svg', href: 'https://marked.js.org/', by: 'Christopher Jeffrey, MarkedJS, and others', version: 'Version 16.4.2', license: 'MIT', text: 'demo/vendor/marked/LICENSE.md',
+    { name: 'marked', logo: 'site/logos/marked.svg', href: 'https://marked.js.org/', by: 'Christopher Jeffrey, MarkedJS, and others', version: 'Version 16.4.2', license: 'MIT and BSD-3-Clause', text: 'demo/vendor/marked/LICENSE.md',
       what: 'Markdown to HTML, in this site’s previews. A site that uses draft.inator can bring its own.' },
     { name: 'Sveltia CMS', logo: 'site/logos/sveltia.svg', href: 'https://github.com/sveltia/sveltia-cms', by: 'Kohei Yoshino and others', version: 'Version 0.262.4', license: 'MIT',
       what: 'The content manager in one of the examples, loaded from the web when you open it. Draft.inator’s blocks work inside it.' }

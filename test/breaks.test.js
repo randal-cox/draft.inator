@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { findBreaks, breakInsert, breakDeletion, breakHTML, breakLabel, breakChip, writeBreak, parseBreak } from '../src/editor/breaks.js';
-import { validGap, readGap, columnStyleCSS } from '../src/editor/column-style.js';
+import { validGap, readGap, columnStyleCSS, validLineWidth, validLineColor, readLineColor, lineLook } from '../src/editor/column-style.js';
 import { printCSS, printHTML, paperArticle } from '../src/editor/print.js';
 import { standaloneHTML } from '../src/editor/file-menu.js';
 import { loadBlock, roundtripMarkdown } from './harness.js';
@@ -31,7 +31,7 @@ Dear editor, {cite bell-1992-ritual | cue:"Bell 1992" | locator:12}.
 
 {cite endnote}
 
-{break section | start:odd | columns:2 | balance:"yes"}
+{break section | start:odd | columns:2 | tint:"yes"}
 
 {figure /uploads/a.png | alt:"A mask" | caption:"End figure"}
 
@@ -51,13 +51,13 @@ test('a page with breaks comes back byte for byte, and a second pass changes not
   }
   // The finder reads each break as it is written: kind, options, and spaces included.
   const found = findBreaks(PAGE);
-  assert.deepEqual(found.map(b => b.raw), ['{break page}', '{break section | start:odd | columns:2 | balance:"yes"}', '{break column}',
+  assert.deepEqual(found.map(b => b.raw), ['{break page}', '{break section | start:odd | columns:2 | tint:"yes"}', '{break column}',
     '  {break section|start: continuous}  ', '{break rule | thickness:2}']);
   assert.deepEqual(found.map(b => b.type), ['page', 'section', 'column', 'section', 'rule']);
   assert.deepEqual(found.map(b => [b.begins, b.columns]), [['new-page', null], ['odd', 2], ['new-page', null], ['continuous', null], ['new-page', null]]);
   for (const b of found) assert.equal(PAGE.slice(b.start, b.end), b.raw);
   // Options it doesn't know are kept, in place.
-  assert.deepEqual(found[1].options.map(o => [o.raw, o.known]), [['start:odd', true], ['columns:2', true], ['balance:"yes"', false]]);
+  assert.deepEqual(found[1].options.map(o => [o.raw, o.known]), [['start:odd', true], ['columns:2', true], ['tint:"yes"', false]]);
   // Nothing rewrites a line that wasn't changed: the dialog's own writing of each, unchanged, is what's there (trimmed).
   for (const b of found.filter(b => !/\|start: /.test(b.raw))) assert.equal(writeBreak(b, b), b.raw.trim());
 });
@@ -117,13 +117,13 @@ test('Insert, Break: its own paragraph at the cursor', () => {
 });
 
 test('the dialog writes only what changed, and keeps what it doesn\'t know', () => {
-  const b = findBreaks('{break section | columns:2 | balance:"yes"}')[0];
+  const b = findBreaks('{break section | columns:2 | tint:"yes"}')[0];
   const w = change => writeBreak({ ...b, ...change }, b);
-  assert.equal(w({}), '{break section | columns:2 | balance:"yes"}');
-  assert.equal(w({ begins: 'odd' }), '{break section | columns:2 | balance:"yes" | start:odd}');
-  assert.equal(w({ columns: 3 }), '{break section | columns:3 | balance:"yes"}');
-  assert.equal(w({ columns: 1 }), '{break section | balance:"yes"}', 'back to the default: taken out');
-  assert.equal(w({ type: 'page' }), '{break page | balance:"yes"}', 'a page break has no section options');
+  assert.equal(w({}), '{break section | columns:2 | tint:"yes"}');
+  assert.equal(w({ begins: 'odd' }), '{break section | columns:2 | tint:"yes" | start:odd}');
+  assert.equal(w({ columns: 3 }), '{break section | columns:3 | tint:"yes"}');
+  assert.equal(w({ columns: 1 }), '{break section | tint:"yes"}', 'back to the default: taken out');
+  assert.equal(w({ type: 'page' }), '{break page | tint:"yes"}', 'a page break has no section options');
   assert.equal(writeBreak({ type: 'section', begins: 'continuous', columns: 2 }), '{break section | start:continuous | columns:2}');
   assert.equal(writeBreak({ type: 'section', begins: 'new-page', columns: 1 }), '{break section}');
   // A value written explicitly as the default stays while it isn't changed; one it couldn't read is replaced when set.
@@ -228,6 +228,47 @@ test('orientation: a section\'s own way up: read, drawn, written back as written
   assert.doesNotMatch(breakHTML(findBreaks('{break section}')[0]), /orientation/);
 });
 
+test('the line\'s look and balance: read, drawn only from checked values, and written back as written', () => {
+  for (const v of ['1pt', '0.5pt', '2px', '1mm', '12pt']) assert.ok(validLineWidth(v), v);
+  for (const v of ['', '0', '0pt', '2', '13pt', '1rem', '1pt; color: red', undefined]) assert.ok(!validLineWidth(v), String(v));
+  for (const v of ['rose', 'ink', '#7a2e1f', 'teal', 'rgb(1, 2, 3)']) assert.ok(validLineColor(v), v);
+  for (const v of ['', 'transparent', 'url(x)', 'red; x: y', 'var(--x)']) assert.ok(!validLineColor(v), v);
+  // As typed (Randal, 2 Jan 2027): three digits, any notation, palette names in any case, and a # left out is put in.
+  for (const [typed, color, guessed] of [['#73a', '#73a', false], [' 73a ', '#73a', true], ['7A2E1F', '#7A2E1F', true], ['Rose', 'rose', false], ['Teal', 'Teal', false], ['oklch(60% .15 30)', 'oklch(60% .15 30)', false]])
+    assert.deepEqual(readLineColor(typed), { color, guessed, ok: true }, typed);
+  for (const v of ['reddish', '7a2e1', '#12', 'url(x)']) assert.equal(readLineColor(v).ok, false, v);
+  for (const v of ['#73a', 'oklch(60% .15 30 / 50%)', 'rgb(1, 2, 3)', 'color(display-p3 1 .5 0)']) {
+    const t = writeBreak({ ...findBreaks('{break section | columns:2 | divider:yes}')[0], lineColor: v }, findBreaks('{break section | columns:2 | divider:yes}')[0]);
+    assert.equal(findBreaks(t)[0].lineColor, v, t); assert.equal(writeBreak(findBreaks(t)[0], findBreaks(t)[0]), t);
+  }
+  const line = '{break section | columns:2 | divider:yes | divider_width:"2pt" | keep:"me" | divider_style:dashed | divider_color:rose | balance:no}';
+  const b = findBreaks(line)[0], w = (change, was = b) => writeBreak({ ...was, ...change }, was);
+  assert.deepEqual([b.lineWidth, b.lineStyle, b.lineColor, b.balance], ['2pt', 'dashed', 'rose', false]);
+  assert.equal(w({}), line, 'byte for byte');
+  assert.equal(w({}, findBreaks(w({}))[0]), line);
+  assert.equal(w({ lineStyle: null, lineColor: '#7a2e1f' }), '{break section | columns:2 | divider:yes | divider_width:"2pt" | keep:"me" | divider_color:#7a2e1f | balance:no}');
+  assert.equal(w({ divider: false }), '{break section | columns:2 | keep:"me" | balance:no}', 'the look goes with the line');
+  assert.equal(w({ balance: true }), line.replace(' | balance:no', ''));
+  assert.equal(w({ columns: 1 }), '{break section | keep:"me"}');
+  assert.equal(writeBreak({ type: 'section', begins: 'odd', columns: 2 }, b), line.replace('}', ' | start:odd}'), 'a caller that doesn\'t know them drops none');
+  for (const odd of ['{break section | columns:2 | divider_width:2pt | divider_color:rose}', '{break section | balance:no}', '{break section | columns:2 | divider:yes | divider_style:wavy | divider_width:99pt | divider_color:url(x) | balance:perhaps}',
+    '{break section | columns:2 | divider:yes | divider_style:solid | balance:yes}']) {
+    const o = findBreaks(odd)[0];
+    assert.equal(writeBreak(o, o), odd);
+    assert.match(writeBreak({ ...o, begins: 'even' }, o), new RegExp('^' + odd.slice(0, -1).replace(/[|()]/g, '\\$&')), 'kept when something else changes');
+  }
+  assert.match(breakLabel(b), /2pt dashed rose line between · each column filled in turn$/);
+  assert.match(breakChip(b).explain, /with a 2pt dashed rose line between them, each filled before the next/);
+  const html = l => renderArticle(`A.\n\n${l}\n\nB.`, { render: md }).html, drawn = html(line);
+  assert.match(drawn, /<div class="di-columns di-columns-2 di-columns-divider di-columns-fill" data-di-divider-width="2pt" data-di-divider-style="dashed" data-di-divider-color="rose">/);
+  assert.match(html('{break section | columns:2 | divider:yes | divider_style:wavy | divider_color:url(x)}'), /<div class="di-columns di-columns-2 di-columns-divider">/);
+  assert.match(html('{break section | columns:2 | divider_width:2pt}'), /<div class="di-columns di-columns-2">/, 'no line, no look');
+  assert.match(columnStyleCSS(drawn), /\[data-di-divider-width="2pt"\]\[data-di-divider-style="dashed"\]\[data-di-divider-color="rose"\] \{ column-rule: max\(1px, 2pt\) dashed var\(--di-line-rose, #b5545c\); --di-rule-width: 2pt;/);
+  assert.doesNotMatch(columnStyleCSS(drawn.replace('data-di-divider-color="rose"', 'data-di-divider-color="red; } body { color: red"')), /body/, 'checked again');
+  assert.deepEqual(lineLook({ style: 'double' }), { width: '2.25pt', style: 'double', color: null });
+  assert.equal(lineLook({ width: '6pt', gap: '1mm' }).width, 'min(6pt, 1mm)', 'never wider than the gap');
+});
+
 test('readGap: a number alone gets the unit its writer expects, and the unit is always written', () => {
   const g = (v, l) => readGap(v, l).gap;
   for (const l of ['en-GB', 'fr-CA', 'de-DE', 'fr', '', undefined]) assert.deepEqual(['1', '1.5', '3', '8', '12'].map(v => g(v, l)), ['1cm', '1.5cm', '3cm', '8mm', '12mm'], String(l));
@@ -239,4 +280,15 @@ test('readGap: a number alone gets the unit its writer expects, and the unit is 
   for (const v of ['wide', '-1', '1rem', '400', '1cm; color: red', '1.2.3']) assert.equal(readGap(v, 'en-GB').ok, false, v);
   // In the article itself a number alone is still no gap: it would mean something else on another reader's computer.
   assert.equal(parseBreak('{break section | columns:2 | gap:1}').gap, null);
+});
+
+test('a section with its own way up and its columns\' look: both are kept, whichever one changes', () => {
+  const line = '{break section | columns:2 | divider:yes | divider_color:rose | orientation:landscape | balance:no}', b = findBreaks(line)[0];
+  const w = change => writeBreak({ ...b, ...change }, b);
+  assert.equal(w({}), line);
+  assert.equal(w({ lineColor: 'sky' }), line.replace('rose', 'sky'));
+  assert.equal(w({ orientation: 'portrait' }), line.replace('landscape', 'portrait'));
+  assert.equal(w({ columns: 1 }), '{break section | orientation:landscape}');
+  assert.equal(w({ begins: 'continuous' }), '{break section | columns:2 | divider:yes | divider_color:rose | balance:no | start:continuous}');
+  assert.match(breakLabel(b), /rose line between · each column filled in turn · landscape$/);
 });

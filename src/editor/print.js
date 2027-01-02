@@ -260,6 +260,7 @@ body { margin: 0; background: #fff; color: #000; }
 .di-paper .di-columns-2 { column-count: 2; } .di-paper .di-columns-3 { column-count: 3; } .di-paper .di-columns-4 { column-count: 4; }
 .di-paper .di-columns-5 { column-count: 5; } .di-paper .di-columns-6 { column-count: 6; }
 .di-paper .di-columns :is(figure, table) { break-inside: avoid-column; }
+.di-paper .di-columns-fill { column-fill: auto; }
 .di-paper .di-columns p { text-align: left; }
 .di-paper .di-new-page { break-before: page; page-break-before: always; }
 

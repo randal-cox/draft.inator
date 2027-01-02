@@ -82,18 +82,22 @@ const ALPHA = `(?:${NUM}%?)`;
 const HUE = `${NUM}(?:deg|turn|rad)?`;
 const RGB = new RegExp(`^rgba?\\(\\s*(?:(?:${NUM}|${PCT})\\s*,\\s*(?:${NUM}|${PCT})\\s*,\\s*(?:${NUM}|${PCT})(?:\\s*,\\s*${ALPHA})?|(?:${NUM}|${PCT})\\s+(?:${NUM}|${PCT})\\s+(?:${NUM}|${PCT})(?:\\s*\\/\\s*${ALPHA})?)\\s*\\)$`);
 const HSL = new RegExp(`^hsla?\\(\\s*(?:${HUE}\\s*,\\s*${PCT}\\s*,\\s*${PCT}(?:\\s*,\\s*${ALPHA})?|${HUE}\\s+${PCT}\\s+${PCT}(?:\\s*\\/\\s*${ALPHA})?)\\s*\\)$`);
+// The newer notations, always with spaces: hwb(), lab(), lch(), oklab(), oklch(), and color(display-p3 …), of plain
+// numbers, percentages, angles, and `none`; rgb() and hsl() may use `none` too.
+const PART = `(?:${NUM}(?:%|deg|grad|rad|turn)?|none)`;
+const MODERN = new RegExp(`^(?:(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\(\\s*|color\\(\\s*(?:srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65)\\s+)${PART}\\s+${PART}\\s+${PART}(?:\\s*\\/\\s*(?:${NUM}%?|none))?\\s*\\)$`);
 
 /**
  * A CSS color this lets through to the page, normalized (lower case), or null: #rgb, #rgba, #rrggbb, #rrggbbaa,
- * rgb()/rgba() and hsl()/hsla() of plain numbers, and CSS's named colors. Nothing else: no var(), url(), or other
- * functions, no `;`, no comments, so a value can never carry other CSS.
+ * rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch(), and color() of plain numbers, and CSS's named colors. Nothing
+ * else: no var(), url(), or other functions, no `;`, no comments, so a value can never carry other CSS.
  */
 export function safeColor(v) {
   const s = String(v ?? '').trim().toLowerCase();
   if (s.length > 64) return null;
   if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(s)) return s;
   if (NAMED.has(s) || s === 'transparent') return s;
-  if (RGB.test(s) || HSL.test(s)) return s.replace(/\s+/g, ' ');
+  if (RGB.test(s) || HSL.test(s) || MODERN.test(s)) return s.replace(/\s+/g, ' ');
   return null;
 }
 
